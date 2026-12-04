@@ -1,0 +1,12 @@
+# Especificação inicial
+
+O sistema centraliza vendas B2C de marketplaces e lojas virtuais para que o usuário acompanhe quanto espera receber, quanto recebeu e quais vendas precisam de conferência.
+
+| Funcionalidade | Contrato relacionado |
+| --- | --- |
+| [Receber operações por conexão](features/sales-ingestion.md) | [Entrada de webhooks](contracts/webhook.md) |
+| [Conciliar vendas e repasses](features/payout-reconciliation.md) | [Consulta pela aplicação](contracts/frontend-api.md) |
+| [Consultar operações na interface](features/operations-view.md) | [Consulta pela aplicação](contracts/frontend-api.md) |
+| [Executar o ambiente integrado](features/integrated-environment.md) | [Entrada de webhooks](contracts/webhook.md) e [consulta pela aplicação](contracts/frontend-api.md) |
+
+Os diretórios previstos para a implementação são `app/frontend`, `app/backend`, `deploy/` e `simulators/fake-ecommerce/`. As decisões de arquitetura serão registradas em `docs/decisions/`. Os nomes de arquivos, classes, métodos e configurações seguem o inglês. A documentação e a interface usam português por padrão.
