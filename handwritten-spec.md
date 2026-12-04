@@ -38,3 +38,7 @@ simulators/fake-ecommerce/
 - Configuração do endereço do backend por ambiente.
 - Dockerfile para build e execução.
 - Integração ao Compose do projeto.
+
+> Documentação e specs devem ser escritas em Portugues.
+> Nomes de classes, metodos, arquivos e configurações devem seguir padrão em ingles.
+> Já o conteudo das páginas deve seguir portugues por padrão como usuário final. De preferencia possuindo a possibilidade de outras linguagens (EN, ES)
