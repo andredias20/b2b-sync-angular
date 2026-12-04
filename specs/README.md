@@ -10,3 +10,5 @@ O sistema centraliza vendas B2C de marketplaces e lojas virtuais para que o usu�
 | [Executar o ambiente integrado](features/integrated-environment.md) | [Entrada de webhooks](contracts/webhook.md) e [consulta pela aplicação](contracts/frontend-api.md) |
 
 Os diretórios previstos para a implementação são `app/frontend`, `app/backend`, `deploy/` e `simulators/fake-ecommerce/`. As decisões de arquitetura serão registradas em `docs/decisions/`. Os nomes de arquivos, classes, métodos e configurações seguem o inglês. A documentação e a interface usam português por padrão.
+
+O [plano de tarefas](tasks.md) detalha as entregas e o contrato da demonstração.
