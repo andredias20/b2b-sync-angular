@@ -50,9 +50,8 @@ public class ApiController {
   }
 
   @GetMapping("/api/operations")
-  List<View> list(@RequestAttribute String userId) {
-    var ids = connections.findByOwnerId(userId).stream().map(connection -> connection.id).toList();
-    return operations.findAllByConnectionIdIn(ids).stream()
+  List<View> list() {
+    return operations.findAll(org.springframework.data.domain.Sort.by("connectionId", "saleReference")).stream()
         .map(
             op ->
                 new View(

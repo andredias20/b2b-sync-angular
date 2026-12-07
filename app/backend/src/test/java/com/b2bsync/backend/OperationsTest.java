@@ -29,7 +29,7 @@ class OperationsTest {
 
   @Test
   void doesNotSeedDemoAccountWithoutDemoProfile() {
-    assertThat(accounts.existsById("Admin")).isFalse();
+    assertThat(accounts.count()).isZero();
   }
 
   private String bearer(String user) {
@@ -52,7 +52,7 @@ class OperationsTest {
   }
 
   @Test
-  void reconcilesAndIsolatesOperations() throws Exception {
+  void reconcilesAndSharesOperationsWhileProtectingIngestion() throws Exception {
     String connection =
         """
         {"id":"store","platform":"fake-ecommerce"}
@@ -79,6 +79,8 @@ class OperationsTest {
         .andExpect(jsonPath("$[0].status").value("DIVERGENT"))
         .andExpect(jsonPath("$[0].receivedAmount").value(85));
     mvc.perform(get("/api/operations").header("Authorization", bearer("bob")))
-        .andExpect(jsonPath("$.length()").value(0));
+        .andExpect(jsonPath("$.length()").value(1))
+        .andExpect(jsonPath("$[0].saleReference").value("order"));
+    mvc.perform(get("/api/operations")).andExpect(status().isUnauthorized());
   }
 }

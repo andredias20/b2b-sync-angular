@@ -15,6 +15,13 @@ export interface OperationsPage {
   operations: Operation[];
   csrf?: string;
   loginUnavailable?: boolean;
+  account?: { username: string; role: string; passwordChangeAllowed: boolean };
+  passwordChanged?: boolean;
+  accountView?: boolean;
+  usersView?: boolean;
+  users?: { username: string; role: string; passwordChangeAllowed: boolean }[];
+  usersUnavailable?: boolean;
+  accountResult?: string;
 }
 
 const pageKey = makeStateKey<OperationsPage>('operations');
