@@ -39,6 +39,30 @@ O fluxo proposto para cada funcionalidade é:
 3. Implementar a funcionalidade conforme a especificação.
 4. Validar o comportamento e registrar decisões relevantes.
 
-## Estado atual
+## Demonstração local
 
-O repositório está na fase inicial de definição de escopo e arquitetura. A aplicação, as integrações e as instruções de execução ainda serão implementadas.
+Na raiz, copie `.env.example` para `.env` e preencha `JWT_SECRET` com um segredo gerado por `openssl rand -hex 32`. Nunca versione o `.env`. O exemplo ativa o perfil **demo**, que cria idempotentemente usuário **Admin** e senha **Admin**, exclusivamente para testes. Remova `demo` de `SPRING_PROFILES_ACTIVE` fora desse ambiente.
+
+```sh
+cp .env.example .env
+# Edite JWT_SECRET no .env antes de continuar.
+docker compose --env-file .env -f deploy/compose.yaml up --build -d --wait
+export DEMO_TOKEN="$(docker compose --env-file .env -f deploy/compose.yaml run --rm -T token-issuer)"
+docker compose --env-file .env -f deploy/compose.yaml run --rm --build simulator
+```
+
+Abra [localhost:4000/login](http://localhost:4000/login) e entre com Admin/Admin. Não é necessário copiar tokens para a interface. O emissor acima atende somente a ferramenta de simulação, separadamente do login. A venda DEMO-1001 deve aparecer conciliada, com venda de R$ 100,00 e repasse de R$ 90,00. Reexecutar o simulador verifica reentregas.
+
+O BFF guarda JWTs em memória e entrega apenas cookie de sessão opaco ao navegador. Sessões expiram em 30 minutos de inatividade ou 8 horas no total e são perdidas no reinício do frontend. Esta versão usa uma instância; múltiplas réplicas exigem armazenamento compartilhado. HTTPS exige `SESSION_COOKIE_SECURE=true` e `PUBLIC_ORIGIN` correspondente à origem externa. Login e logout validam origem e token CSRF.
+
+Java usa `application.properties` com variáveis de ambiente. Node carrega `.env` no diretório de execução, ou arquivo indicado por `ENV_FILE`; no Compose as variáveis são injetadas explicitamente. Para Node fora do Docker, ajuste BACKEND_URL ao endereço local e use `ENV_FILE` apontando para o arquivo da raiz. Não há configuração secreta no bundle Angular.
+
+O gateway publica interface e webhooks; a API e o login do Spring ficam na rede interna. O volume preserva usuários e vendas. Para encerrar: `docker compose --env-file .env -f deploy/compose.yaml down`.
+
+Consulte as [specs](specs/README.md), o [contrato de autenticação](specs/contracts/authentication.md) e a [decisão de BFF](docs/decisions/bff-session.md).
+
+## Validação
+
+- Backend: `cd app/backend && mvn test` (Java 21 e Maven).
+- Interface: `cd app/frontend && npm ci && npm test -- --watch=false`.
+- Sessão BFF por HTTP: `cd app/frontend && npm run test:bff` (build e backend simulado para testar cookie, CSRF, isolamento, logout e expiração).

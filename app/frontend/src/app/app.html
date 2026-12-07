@@ -1,0 +1,34 @@
+<main>
+  <header><h1>Operações de venda</h1>
+  @if (page.state === 'ready' || page.state === 'error') {
+    <form method="post" action="/logout"><input type="hidden" name="csrf" [value]="page.csrf"><button>Sair</button></form>
+  }
+  </header>
+  @switch (page.state) {
+    @case ('ready') {
+      @if (!page.operations.length) { <p>Ainda não há vendas.</p> }
+      @else {
+        <div class="scroll"><table><caption>Conciliação de repasses</caption>
+          <thead><tr><th>Plataforma</th><th>Conexão</th><th>Venda</th><th>Valor da venda</th><th>Previsto</th><th>Recebido</th><th>Situação</th><th>Diferença</th></tr></thead>
+          <tbody>@for (op of page.operations; track op.connectionId + '/' + op.saleReference) {
+            <tr><td>{{op.platform}}</td><td>{{op.connectionId}}</td><td>{{op.saleReference}}</td>
+              <td>{{money.format(op.saleAmount)}}</td><td>{{money.format(op.expectedAmount)}}</td>
+              <td>{{op.receivedAmount === null ? '—' : money.format(op.receivedAmount)}}</td>
+              <td>{{labels[op.status]}}</td><td>{{op.receivedAmount === null ? '—' : money.format(op.receivedAmount - op.expectedAmount)}}</td></tr>
+          }</tbody></table></div>
+      }
+    }
+    @case ('error') { <p role="alert">Não foi possível consultar as vendas. <a href="/">Tentar novamente</a></p> }
+    @default {
+      @if (page.state === 'expired') { <p role="alert">Credenciais inválidas ou sessão expirada.</p> }
+      @if (page.loginUnavailable) { <p role="alert">Login indisponível. Tente novamente.</p> }
+      <form method="post" action="/login">
+        <input type="hidden" name="csrf" [value]="page.csrf">
+        <label for="username">Usuário</label>
+        <input id="username" name="username" required autocomplete="username" maxlength="100">
+        <label for="password">Senha</label>
+        <input id="password" name="password" type="password" required autocomplete="current-password" maxlength="200"><button>Entrar</button>
+      </form>
+    }
+  }
+</main>

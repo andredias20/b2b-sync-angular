@@ -12,3 +12,10 @@ O sistema centraliza vendas B2C de marketplaces e lojas virtuais para que o usu�
 Os diretórios previstos para a implementação são `app/frontend`, `app/backend`, `deploy/` e `simulators/fake-ecommerce/`. As decisões de arquitetura serão registradas em `docs/decisions/`. Os nomes de arquivos, classes, métodos e configurações seguem o inglês. A documentação e a interface usam português por padrão.
 
 O [plano de tarefas](tasks.md) detalha as entregas e o contrato da demonstração.
+
+## Base de configuração e autenticação
+
+- [Configuração por ambiente](features/environment-configuration.md).
+- [Login e sessão BFF](features/bff-authentication.md).
+- [Contrato de autenticação](contracts/authentication.md).
+- [Decisão de arquitetura](../docs/decisions/bff-session.md).

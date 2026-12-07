@@ -1,0 +1,58 @@
+services:
+  backend:
+    build: ../app/backend
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?Defina JWT_SECRET com pelo menos 32 bytes}
+      SPRING_DATASOURCE_URL: ${SPRING_DATASOURCE_URL:-jdbc:h2:file:/data/b2bsync}
+      SPRING_DATASOURCE_USERNAME: ${SPRING_DATASOURCE_USERNAME:-sa}
+      SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD:-}
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}
+      AUTH_TOKEN_TTL_SECONDS: ${AUTH_TOKEN_TTL_SECONDS:-28800}
+    volumes: [backend-data:/data]
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/localhost/8080'"]
+      interval: 3s
+      timeout: 2s
+      retries: 30
+  frontend:
+    build: ../app/frontend
+    environment:
+      BACKEND_URL: ${BACKEND_URL:-http://backend:8080}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?Defina PUBLIC_ORIGIN}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+      SESSION_IDLE_TIMEOUT_SECONDS: ${SESSION_IDLE_TIMEOUT_SECONDS:-1800}
+      SESSION_ABSOLUTE_TIMEOUT_SECONDS: ${SESSION_ABSOLUTE_TIMEOUT_SECONDS:-28800}
+    depends_on:
+      backend: {condition: service_healthy}
+    networks: [internal]
+  gateway:
+    image: nginx:alpine
+    ports: ["127.0.0.1:${DEMO_PORT:-4000}:80"]
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on: [frontend, backend]
+    networks: [internal, public]
+  token-issuer:
+    image: node:22-alpine
+    profiles: [demo]
+    working_dir: /issuer
+    volumes: [./issuer:/issuer:ro]
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?Defina JWT_SECRET com pelo menos 32 bytes}
+    command: [node, issuer.mjs]
+    networks: [internal]
+  simulator:
+    build: ../simulators/fake-ecommerce
+    profiles: [demo]
+    environment:
+      BACKEND_URL: http://backend:8080
+      WEBHOOK_URL: http://gateway
+      TOKEN: ${DEMO_TOKEN:-}
+    networks: [internal]
+volumes:
+  backend-data:
+networks:
+  internal:
+    internal: true
+  public: {}

@@ -10,3 +10,5 @@ O navegador acessa o frontend na mesma origem da página. A camada de servidor d
 | Há vendas pertencentes a outro usuário | Essas vendas ficam fora do resultado. |
 
 A política de acesso do frontend é de mesma origem. A infraestrutura restringe o acesso direto à API interna. Credenciais das plataformas e endereços de serviços internos permanecem na camada de servidor. Os caminhos específicos de consulta sob `/api/*` e o esquema JSON serão definidos ao detalhar a API.
+
+O login do navegador segue o [contrato de autenticação](authentication.md): apenas o BFF recebe JWT; o cookie do navegador contém identificador opaco. A consulta implementada é `GET /api/operations`, com os campos descritos em `tasks.md`.

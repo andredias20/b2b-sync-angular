@@ -1,0 +1,12 @@
+:host { display: block; color: #142e32; font: 1rem/1.5 'Inter', system-ui, sans-serif; }
+main { max-width: 74rem; margin: 5vh auto; padding: 1.5rem; }
+header { display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid #1c6556; margin-bottom: 2rem; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+caption { text-align: left; font-size: 1.25rem; font-weight: 600; padding-bottom: 1rem; }
+th, td { text-align: left; padding: .75rem; border-bottom: 1px solid #ccdad9; }
+th { background: #edf5f3; }
+label { display: block; margin-bottom: .4rem; }
+input, button { font: inherit; border-radius: .3rem; padding: .55rem .8rem; }
+input { max-width: 90%; border: 1px solid #829593; margin: 0 .5rem .5rem 0; }
+button { cursor: pointer; color: white; background: #18594e; border: 0; }
