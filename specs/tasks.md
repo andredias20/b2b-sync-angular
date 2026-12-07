@@ -96,3 +96,13 @@ Executado em 2026-12-03 no checkout `b2b-sync-angular`, usando o projeto Compose
 - Backend: 9 testes aprovados em Maven/Java 21 no Docker, incluindo mesma consulta para ADMIN/USER/VIEWER, proteção anônima e ingestão autorizada.
 - Angular: 9 testes aprovados; build e teste HTTP do BFF aprovados. Aviso de CSS preexistente: 7,53 kB.
 - Deploy local atualizado. HTML das operações idêntico para admin e demo, e ausente para visitante, confirmado via gateway.
+
+
+## Sessões Redis e revisão final — 2026-12-07
+
+- Sessões do BFF substituídas por Redis privado obrigatório, com volume AOF, expiração atômica, relógio centralizado e remoção compartilhada em rotação/logout. Sem fallback em memória; indisponibilidade responde 503.
+- Cinco cenários HTTP com Redis real aprovados: segurança/rotação/inatividade; reinício de BFF/Redis, duas instâncias, indisponibilidade e logout concorrente; limite absoluto; limite do token; renovação por atividade e expiração após inatividade. Containers isolados descartados ao concluir.
+- Nove testes Angular aprovados; build de produção aprovado, mantendo aviso de CSS de 7,53 kB. Configuração e código de sessões Redis ausentes do bundle do navegador. Backend não sofreu alterações nesta etapa; nove testes Spring já validados na entrega anterior.
+- Deploy local atualizado preservando dados. Mesmos cookie e CSRF continuaram válidos após reinício do frontend e Redis, confirmado pelo gateway sem novo login.
+- Adicionar Redis mudou o IP do frontend e revelou resolução estática no Nginx. Corrigida com DNS dinâmico do Docker para frontend/backend; configuração validada com nginx -t, rota pública e query string verificadas após atualização.
+- Documentação consolidada revisada: contratos de sessão e conta, consulta compartilhada, redirecionamentos, preferências por navegador, requisitos dos testes e limites de persistência atualizados. Decisões originais identificam sua evolução. Histórico anterior preservado como evidência das versões testadas.

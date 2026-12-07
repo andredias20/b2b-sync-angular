@@ -3,7 +3,7 @@
 ## Comportamento
 
 - `/login` apresenta formulário em português com usuário e senha; substitui colagem manual de JWT.
-- BFF envia credenciais ao Spring em rede interna e guarda o access token apenas no servidor. Cookie contém identificador opaco, nunca JWT.
+- BFF envia credenciais ao Spring em rede interna e guarda o access token no Redis privado do servidor. Cookie contém identificador opaco, nunca JWT.
 - Login bem-sucedido regenera sessão e redireciona para `/`. Erro de credenciais e indisponibilidade têm mensagens distintas, sem expor dados internos.
 - Login e logout exigem token CSRF e Origin idêntica à PUBLIC_ORIGIN. A consulta de operações é compartilhada entre usuários autenticados; ações administrativas e mutações continuam sujeitas às respectivas permissões.
 - Logout invalida sessão e remove cookie. Expiração por inatividade, limite absoluto ou token expirado exige novo login.
@@ -16,7 +16,7 @@
 2. JWT não aparece no HTML, cookie, bundle ou armazenamento do navegador.
 3. Logout, sessão expirada ou cookie desconhecido impedem consulta protegida.
 4. Origin incorreta e token CSRF ausente/inválido retornam 403.
-5. Duas sessões não compartilham dados, tokens ou estado SSR.
+5. Sessões de usuários distintos não compartilham tokens, CSRF ou estado de autenticação SSR. As operações gerenciais são intencionalmente compartilhadas.
 6. Perfil demo permite login após reinício sem duplicar usuário; perfil padrão não cria conta.
 
-Ver [decisão BFF](../../docs/decisions/bff-session.md) para limites do armazenamento em memória.
+Ver [sessões persistentes](persistent-sessions.md) e [decisão Redis](../../docs/decisions/redis-sessions.md) para TTL, persistência e disponibilidade.

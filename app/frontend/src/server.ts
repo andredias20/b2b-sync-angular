@@ -1,9 +1,10 @@
 import { AngularNodeAppEngine, createNodeRequestHandler, isMainModule, writeResponseToNodeResponse } from '@angular/ssr/node';
 import express from 'express';
 import { join } from 'node:path';
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { timingSafeEqual } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { loadEnvFile } from 'node:process';
+import { RedisSessions, SessionStoreUnavailable, type Session } from './session-store';
 import type { OperationsPage } from './app/operations';
 
 // A local file is optional; container environments inject variables directly.
@@ -17,9 +18,8 @@ const idle = seconds('SESSION_IDLE_TIMEOUT_SECONDS', 1800) * 1000;
 const absolute = seconds('SESSION_ABSOLUTE_TIMEOUT_SECONDS', 28800) * 1000;
 const cookieName = secure ? '__Host-session' : 'session';
 const cookieOptions = { httpOnly: true, sameSite: 'lax' as const, secure, path: '/' };
-type Session = { csrf: string; token?: string; created: number; touched: number; expires: number };
-const sessions = new Map<string, Session>();
-const random = () => randomBytes(32).toString('base64url');
+let sessions: RedisSessions | undefined;
+function sessionStore() { return sessions ??= new RedisSessions(required('REDIS_URL'), idle, absolute); }
 function required(name: string): string {
   const value = process.env[name];
   if (!value) throw new Error(`Missing ${name}`);
@@ -30,38 +30,24 @@ function seconds(name: string, fallback: number): number {
   if (!Number.isSafeInteger(value) || value <= 0) throw new Error(`Invalid ${name}`);
   return value;
 }
-function expired(session: Session) {
-  const now = Date.now();
-  return now - session.touched >= idle || now - session.created >= absolute || now >= session.expires;
-}
-const cleanup = setInterval(() => {
-  for (const [id, session] of sessions) if (expired(session)) sessions.delete(id);
-}, 60000);
-cleanup.unref();
 export const app = express();
 const angular = new AngularNodeAppEngine({ allowedHosts: [new URL(publicOrigin).hostname] });
 app.use(express.static(join(import.meta.dirname, '../browser'), { index: false, redirect: false }));
 app.use((_req, res, next) => { res.set('Cache-Control', 'private, no-store'); next(); });
 app.use(express.urlencoded({ extended: false, limit: '8kb' }));
-function sessionFor(req: express.Request): [string, Session] | undefined {
+async function sessionFor(req: express.Request): Promise<[string, Session] | undefined> {
   const id = req.headers.cookie?.split(';').map(v => v.trim()).find(v => v.startsWith(cookieName + '='))?.slice(cookieName.length + 1);
-  if (!id) return;
-  const session = sessions.get(id);
-  if (!session) return;
-  if (expired(session)) { sessions.delete(id); return; }
-  session.touched = Date.now();
-  return [id, session];
+  if (!id || !/^[A-Za-z0-9_-]{43}$/.test(id)) return;
+  const session = await sessionStore().read(id);
+  return session ? [id, session] : undefined;
 }
-function createSession(res: express.Response, token?: string, expiresIn = absolute / 1000): Session {
-  const id = random();
-  const now = Date.now();
-  const session = { csrf: random(), token, created: now, touched: now, expires: now + Math.min(expiresIn * 1000, absolute) };
-  sessions.set(id, session);
+async function createSession(res: express.Response, token?: string, expiresIn = absolute / 1000): Promise<Session> {
+  const [id, session] = await sessionStore().create(token, expiresIn);
   res.cookie(cookieName, id, cookieOptions);
   return session;
 }
 app.post(['/login', '/logout', '/account/users', '/account/password', '/account/promote'], async (req, res) => {
-  const current = sessionFor(req);
+  const current = await sessionFor(req);
   const csrf = req.body?.csrf;
   const jsonCreation = req.path === '/account/users' && req.get('accept') === 'application/json';
   const creationReply = (result: string, status: number) => res.status(status).json({ result });
@@ -70,7 +56,7 @@ app.post(['/login', '/logout', '/account/users', '/account/password', '/account/
     if (jsonCreation) creationReply('session', 403); else res.sendStatus(403); return;
   }
   if (req.path === '/logout') {
-    sessions.delete(current[0]);
+    await sessionStore().delete(current[0]);
     res.clearCookie(cookieName, cookieOptions);
     res.redirect(303, '/login'); return;
   }
@@ -91,13 +77,13 @@ app.post(['/login', '/logout', '/account/users', '/account/password', '/account/
         signal: AbortSignal.timeout(5000)
       });
       if (response.ok && isPassword) {
-        sessions.delete(current[0]); res.clearCookie(cookieName, cookieOptions);
+        await sessionStore().delete(current[0]); res.clearCookie(cookieName, cookieOptions);
         res.redirect(303, '/login?passwordChanged=1'); return;
       }
       const result = response.ok ? (isPromotion ? 'promoted' : 'created') : response.status === 409 ? 'duplicate' : response.status === 403 ? 'forbidden' : response.status === 404 ? 'missing' : response.status === 400 ? 'invalid' : 'unavailable';
       if (jsonCreation) creationReply(result, response.ok ? 201 : [400, 401, 403, 409].includes(response.status) ? response.status : 503);
       else res.redirect(303, '/?view=' + destination + '&result=' + result);
-    } catch { if (jsonCreation) creationReply('unavailable', 503); else res.redirect(303, '/?view=' + destination + '&result=unavailable'); }
+    } catch (error) { if (error instanceof SessionStoreUnavailable) throw error; if (jsonCreation) creationReply('unavailable', 503); else res.redirect(303, '/?view=' + destination + '&result=unavailable'); }
     return;
   }
   const { username, password } = req.body;
@@ -112,14 +98,14 @@ app.post(['/login', '/logout', '/account/users', '/account/password', '/account/
     if (!response.ok) { res.redirect(303, '/login?' + (response.status === 401 ? 'invalid=1' : 'unavailable=1')); return; }
     const credentials = await response.json() as { accessToken: string; expiresIn: number };
     if (!credentials.accessToken || !Number.isFinite(credentials.expiresIn) || credentials.expiresIn <= 0) throw new Error('Invalid authentication response');
-    sessions.delete(current[0]);
-    createSession(res, credentials.accessToken, credentials.expiresIn);
+    await sessionStore().delete(current[0]);
+    await createSession(res, credentials.accessToken, credentials.expiresIn);
     res.redirect(303, '/');
-  } catch { res.redirect(303, '/login?unavailable=1'); }
+  } catch (error) { if (error instanceof SessionStoreUnavailable) throw error; res.redirect(303, '/login?unavailable=1'); }
 });
 app.get(['/', '/login'], async (req, res, next) => {
-  let session = sessionFor(req)?.[1];
-  if (!session) session = createSession(res);
+  let session = (await sessionFor(req))?.[1];
+  if (!session) session = await createSession(res);
   const page: OperationsPage = {
     state: req.query['invalid'] ? 'expired' : 'guest', operations: [], csrf: session.csrf,
     loginUnavailable: Boolean(req.query['unavailable']),
@@ -155,19 +141,26 @@ app.get(['/', '/login'], async (req, res, next) => {
         }
       }
       else if (response.status === 401) {
-        const current = sessionFor(req);
-        if (current) sessions.delete(current[0]);
-        session = createSession(res);
+        const current = await sessionFor(req);
+        if (current) await sessionStore().delete(current[0]);
+        session = await createSession(res);
         page.csrf = session.csrf; page.state = 'expired';
       } else page.state = 'error';
-    } catch { page.state = 'error'; }
+    } catch (error) { if (error instanceof SessionStoreUnavailable) throw error; page.state = 'error'; }
   }
   const response = await angular.handle(req, page);
   if (response) await writeResponseToNodeResponse(response, res);
   else next();
 });
+app.use((_error: unknown, req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  if (res.headersSent) { res.end(); return; }
+  res.status(503);
+  if (req.path === '/account/users' && req.get('accept') === 'application/json') res.json({ result: 'unavailable' });
+  else res.type('text').send('Serviço de sessão indisponível. Tente novamente em instantes.');
+});
 if (isMainModule(import.meta.url)) {
-  required('BACKEND_URL'); required('PUBLIC_ORIGIN');
+  required('BACKEND_URL'); required('PUBLIC_ORIGIN'); required('REDIS_URL');
+  sessionStore();
   app.listen(seconds('PORT', 4000));
 }
 export const reqHandler = createNodeRequestHandler(app);

@@ -44,7 +44,7 @@ A consulta é compartilhada, mas a ingestão continua exigindo credencial autori
 
 ## Fronteiras de segurança
 
-O navegador conversa com o frontend/BFF na mesma origem. O BFF mantém tokens de acesso no servidor e entrega apenas um cookie de sessão opaco, HttpOnly. Tokens, hashes e configuração interna não são serializados para Angular ou HTML.
+O navegador conversa com o frontend/BFF na mesma origem. O BFF mantém tokens de acesso no armazenamento de sessão Redis privado e entrega apenas um cookie de sessão opaco, HttpOnly. Tokens, hashes e configuração interna não são serializados para Angular ou HTML.
 
 O Spring valida autenticação e autorização. Esconder menus não constitui controle de acesso. Login, logout e mutações de conta exigem Origin válida e CSRF. Sessões não compartilham credenciais ou estado de autenticação; operações gerenciais são intencionalmente compartilhadas.
 
@@ -65,8 +65,10 @@ A API Spring fica na rede interna do Compose. O gateway publica a interface e os
 
 Esta versão representa um espaço de negócio por instalação; não implementa empresas independentes no mesmo banco. Eventual arquitetura multitenant deve definir escopo por empresa. Segmentação por vendedor não faz parte desta entrega.
 
-Sessões do BFF ficam em memória: reiniciar o frontend exige novo login e múltiplas réplicas precisam de armazenamento compartilhado. Alterar senha encerra a sessão atual; outras sessões seguem seus limites de expiração existentes.
+Sessões do BFF ficam no Redis privado e são compartilhadas entre instâncias. Reinícios normais preservam logins ainda válidos quando o volume é mantido. TTL respeita inatividade e limite absoluto/token; indisponibilidade do Redis retorna 503 sem fallback local. AOF com fsync por segundo pode perder aproximadamente o último segundo em falha abrupta. Alterar senha encerra a sessão atual; outras sessões seguem seus limites de expiração existentes.
 
 LDAP/autenticação corporativa, desativação de contas, rebaixamento de perfis, auditoria administrativa, novas plataformas e filtros por período dependem de especificações futuras. O modelo atual não recebe eventos com data de venda para oferecer um filtro temporal confiável.
 
 A demonstração usa H2 persistente em volume Docker. Não há recuperação de senha por e-mail ou provisionamento de administrador de produção nesta entrega.
+
+A persistência de sessão e seus critérios detalhados estão na [spec de sessões Redis](specs/features/persistent-sessions.md).

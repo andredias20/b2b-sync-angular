@@ -6,7 +6,7 @@ Permissões persistidas em `accounts`: ADMIN administra provisionamento e usa as
 
 `passwordLocked` identifica exclusivamente as contas predefinidas do perfil demo. O seed provisiona admin/admin e demo/demo, explicitamente define os papéis e mantém hashes existentes em reinícios. A migração de Admin para admin preserva userId, vendas e conexões, redefinindo uma vez a credencial pública para lowercase. Fora do perfil demo não há provisionamento automático.
 
-Novos usuários recebem identificador interno independente de username e papel USER. Administradores não escolhem papéis pelo formulário. A consulta de vendas agora é compartilhada conforme [decisão de visão gerencial](shared-operations-view.md). A autorização por proprietário permanece na ingestão, inclusive para ADMIN.
+Novos usuários recebem identificador interno independente de username e papel USER. O formulário de criação sempre provisiona USER; a promoção a ADMIN é uma ação separada e confirmada. A consulta de vendas agora é compartilhada conforme [decisão de visão gerencial](shared-operations-view.md). A autorização por proprietário permanece na ingestão, inclusive para ADMIN.
 
 A troca da própria senha exige a senha atual e senha nova entre 8 e 72 bytes UTF-8, compatível com BCrypt. O BFF encerra a sessão atual após sucesso. Revogação de todas as sessões e autenticação corporativa LDAP são evoluções posteriores; tokens existentes continuam até expirar.
 

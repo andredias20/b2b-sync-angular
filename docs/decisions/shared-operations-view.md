@@ -12,4 +12,4 @@ Esta instalação representa um espaço de negócio compartilhado. Não existe a
 
 ## Consequências
 
-Contas novas e demo visualizam as mesmas operações das demais contas. A ausência de autenticação continua retornando 401 na API e nunca inclui operações no HTML anônimo. O isolamento entre sessões protege credenciais e preferências individuais, sem esconder vendas gerenciais.
+Contas novas e demo visualizam as mesmas operações das demais contas. A ausência de autenticação continua retornando 401 na API e nunca inclui operações no HTML anônimo. O isolamento entre sessões protege credenciais e estado de autenticação, sem esconder vendas gerenciais.

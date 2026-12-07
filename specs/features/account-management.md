@@ -12,7 +12,8 @@
 - GET /api/account: username, role e passwordChangeAllowed da conta autenticada (403 para identidade de ferramenta sem conta).
 - POST /api/users: ADMIN; username e password; cria USER (201), conflito (409), campos inválidos (400), acesso negado (403).
 - POST /api/account/password: currentPassword e newPassword; sucesso 204, atual incorreta 400, conta predefinida 403.
-- BFF POST /account/users e /account/password: formulários CSRF, respostas 303 para /?view=account (senha) ou /?view=users (gestão) com códigos de resultado limitados. GET autenticado carrega perfil público pelo endpoint interno.
+- BFF POST /account/password: formulário CSRF com currentPassword, newPassword e confirmPassword; confirmação deve coincidir. Sucesso encerra a sessão e responde 303 para /login?passwordChanged=1; falha retorna a /?view=account com código de resultado limitado.
+- BFF POST /account/users: formulário CSRF; envio convencional responde 303 para /?view=users com código de resultado limitado. O modal solicita JSON conforme contrato abaixo. GET autenticado carrega perfil público pelo endpoint interno.
 
 ## Aceitação
 
@@ -32,4 +33,4 @@ Testar seed idempotente e migração, papéis, negação de mutações ao demo, 
 - Botão Adicionar usuário abre diálogo nativo com nome e senha inicial; formulário deixa de ocupar o painel permanentemente.
 - Envio assíncrono mantém o modal aberto, bloqueia reenvio enquanto aguarda e mostra no rodapé check de sucesso ou indicador de falha com mensagem específica (duplicado, inválido, acesso/sessão e indisponibilidade).
 - Confirmar sucesso somente após 201 do backend via BFF. Atualizar lista carregada e limpar senha após sucesso. Fechar/Cancelar não envia; permitir criar outro após sucesso.
-- POST /account/users com Accept application/json retorna apenas código de resultado e status HTTP correspondente, preservando sessão, Origin e CSRF. Formulários convencionais continuam com redirecionamento. Nenhum dado de senha no feedback ou SSR.
+- POST /account/users com Accept application/json retorna apenas {result} e status: 201 created, 409 duplicate, 400 invalid, 403 forbidden, 401 session (sem autenticação local), 403 session (sessão/CSRF inválido), 401 unavailable (token rejeitado pelo backend) ou 503 unavailable (backend/Redis indisponível). Origem inválida retorna 403 com o mesmo código session. Preserva sessão, Origin e CSRF. Formulários convencionais continuam com redirecionamento. Nenhum dado de senha no feedback ou SSR.

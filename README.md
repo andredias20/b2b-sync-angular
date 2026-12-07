@@ -14,7 +14,7 @@ Projeto de portfólio desenvolvido com **Spec Driven Development**: comportament
 - Conciliação de repasses: pendentes, conciliados e divergentes, com recebimento idempotente de eventos.
 - Indicadores financeiros, tabela de operações, busca e filtros expansíveis por situação, plataforma e conexão.
 - Interface responsiva em português, com CSS próprio, sem Tailwind, e temas automático, claro e escuro.
-- Login por sessão BFF, preferências de conta e alteração da própria senha.
+- Login por sessão BFF persistente no Redis, preferências de conta e alteração da própria senha.
 - Painel administrativo para listar contas, criar usuários em modal com feedback e promover usuários a administrador.
 - Ambiente Docker Compose com gateway, persistência e simulador de e-commerce.
 
@@ -26,9 +26,10 @@ Projeto de portfólio desenvolvido com **Spec Driven Development**: comportament
 | Interface e BFF | Angular 21 SSR, Node.js e Express | Renderizar a interface, manter sessões e intermediar autenticação/API |
 | API interna | Spring Boot 3.4, Java 21 e JPA | Validar acessos, gerenciar contas e conciliar operações |
 | Persistência local | H2 em volume Docker | Preservar contas, conexões e operações |
+| Sessões | Redis 7.4 com AOF em volume Docker | Compartilhar sessões do BFF e preservá-las em reinícios |
 | Integração demonstrada | Simulador `fake-ecommerce` | Enviar vendas e repasses autenticados |
 
-O navegador recebe um cookie de sessão opaco e HttpOnly. JWTs ficam exclusivamente no BFF; hashes, tokens e configuração interna não chegam ao HTML ou bundle Angular. Origin e CSRF protegem os formulários; autorização é validada no Spring.
+O navegador recebe um cookie de sessão opaco e HttpOnly. JWTs ficam no armazenamento de sessão privado do BFF (Redis); hashes, tokens e configuração interna não chegam ao HTML ou bundle Angular. Origin e CSRF protegem os formulários; autorização é validada no Spring.
 
 As vendas são compartilhadas no espaço de negócio desta instalação. Credenciais de ingestão continuam autorizadas por conexão; permissões administrativas dependem do perfil da conta.
 
@@ -82,11 +83,11 @@ docker compose --env-file .env -f deploy/compose.yaml down
 docker compose --env-file .env -f deploy/compose.yaml up --build -d --wait
 ```
 
-Reiniciar o frontend encerra as sessões em memória. Recarregue a página e entre novamente antes de enviar um formulário.
+Reiniciar o frontend preserva as sessões ainda válidas no Redis. A primeira atualização da versão com sessões em memória para Redis exige um novo login. Encerrar o Compose sem remover volumes preserva contas, vendas e sessões.
 
 ## Desenvolvimento e testes
 
-Para executar os testes fora dos containers: **Java 21 + Maven**, **Node.js 22** e npm compatível com o `package.json` do frontend.
+Para executar os testes: **Java 21 + Maven**, **Node.js 22** e npm compatível com o `package.json` do frontend. O teste HTTP do BFF também exige **Docker**, para provisionar Redis real isolado e descartável.
 
 ```sh
 # Backend
@@ -103,7 +104,7 @@ npm test -- --watch=false
 npm run test:bff
 ```
 
-`test:bff` inclui o build de produção e exercita o BFF por HTTP com um backend simulado: cookies, CSRF, origem, rotação e expiração de sessão, ausência de tokens no HTML e fluxos administrativos. Os testes Spring verificam as regras de negócio e autorização reais.
+`test:bff` inclui o build de produção e exercita o BFF por HTTP com backend simulado e Redis real (containers temporários removidos ao concluir): cookies, CSRF, origem, rotação e expiração de sessão, ausência de tokens no HTML, fluxos administrativos, reinício de BFF/Redis, compartilhamento entre instâncias e indisponibilidade do armazenamento. Os testes Spring verificam as regras de negócio e autorização reais.
 
 Para validar o pacote Java sem instalar Maven/Java localmente:
 
@@ -131,7 +132,8 @@ Documentação e interface estão em português; nomes de arquivos, classes, mé
 
 - Configure origem pública, backend, cookie e tempos de sessão pelo ambiente. Consulte [.env.example](.env.example) e a [spec de configuração](specs/features/environment-configuration.md).
 - HTTPS exige `SESSION_COOKIE_SECURE=true` e `PUBLIC_ORIGIN` correspondente à origem externa.
-- Sessões ficam em memória: padrão de 30 minutos de inatividade e limite absoluto de 8 horas. Múltiplas instâncias exigem armazenamento compartilhado. A troca de senha encerra a sessão atual; não revoga imediatamente outras sessões.
+- Sessões ficam no Redis, configurado por `REDIS_URL` somente no servidor. São compartilhadas por instâncias com a mesma configuração e sobrevivem a reinícios normais com volume preservado. Mantêm 30 minutos de inatividade e limite absoluto de 8 horas, limitados também à validade do token. A troca de senha encerra a sessão atual; não revoga imediatamente outras sessões.
+- Redis fica na rede interna, sem porta publicada. AOF com fsync por segundo pode perder aproximadamente o último segundo em falha abrupta; persistência não substitui alta disponibilidade. Redis indisponível faz o BFF responder 503, sem fallback em memória.
 - A instalação representa um espaço de negócio compartilhado. Não há isolamento entre empresas/tenants nem segmentação por vendedor.
 - LDAP, recuperação de senha, desativação e rebaixamento de contas são evoluções futuras. O perfil padrão não provisiona automaticamente um administrador.
 - O build atual passa com aviso de orçamento do CSS do componente principal. Separar a interface em componentes menores é uma melhoria técnica pendente.

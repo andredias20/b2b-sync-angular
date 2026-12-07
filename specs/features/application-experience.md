@@ -6,7 +6,7 @@
 - Login centralizado, rótulos visíveis, preenchimento automático, mostrar senha e feedback de envio. Distinguir credenciais inválidas de indisponibilidade; orientar solicitação de acesso ao administrador, sem cadastro público.
 - Área autenticada com navegação lateral responsiva, barra superior, acesso a Minha conta e logout protegido por CSRF.
 - Operações com indicadores derivados da consulta atual, busca por referência/plataforma/conexão e filtros combinados por situação, plataforma e conexão. Botões Buscar e Filtros expandem painéis inicialmente recolhidos. Recolher mantém os critérios; indicar busca/filtros ativos e oferecer Limpar filtros sem exigir reabertura. Valores recebidos nulos não representam recebimento. Identificar resultados filtrados e estado sem resultados.
-- Minha conta apresenta preferências e orientação de acesso; não inventa dados de perfil indisponíveis no contrato atual.
+- Minha conta apresenta nome do usuário, perfil, preferências e permissão de alterar a própria senha conforme os dados públicos fornecidos pelo backend. O tema é uma preferência deste navegador, não um dado de perfil persistido no servidor.
 - Botão simples na barra superior alterna entre claro e escuro a partir do tema efetivo atual; usar o botão grava uma escolha explícita. Dropdown em Minha conta mantém Automático, Claro e Escuro. Temas sistema, claro e escuro. Persistir apenas preferência visual no navegador; respeitar SSR e indisponibilidade de armazenamento.
 - Foco visível, navegação por teclado, contraste e adaptação a telas pequenas. Tabela com rolagem própria.
 
