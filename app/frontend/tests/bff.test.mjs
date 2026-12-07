@@ -15,7 +15,17 @@ test('BFF keeps tokens private, validates CSRF, rotates and expires sessions', a
       res.end(JSON.stringify({ accessToken: token, expiresIn: 60 }));
     } else {
       assert.equal(req.headers.authorization, 'Bearer ' + token);
-      res.setHeader('Content-Type', 'application/json'); res.end('[]');
+      if (req.url === '/api/account') {
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ username: 'admin', role: 'ADMIN', passwordChangeAllowed: false }));
+      } else if (req.url === '/api/users' && req.method === 'GET') {
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify([{ username: 'admin', role: 'ADMIN', passwordChangeAllowed: false }, { username: 'regular', role: 'USER', passwordChangeAllowed: true }]));
+      } else if (req.url === '/api/users/promote') {
+        res.writeHead(204); res.end();
+      } else if (req.url === '/api/users') {
+        res.writeHead(201); res.end();
+      } else { res.setHeader('Content-Type', 'application/json'); res.end('[]'); }
     }
   }).listen(0, '127.0.0.1');
   await once(backend, 'listening');
@@ -60,6 +70,35 @@ test('BFF keeps tokens private, validates CSRF, rotates and expires sessions', a
     html = await (await fetch(origin, { headers: { Cookie: authenticated } })).text();
     assert.match(html, /Ainda não há vendas/);
     assert.ok(!html.includes(token));
+    const mutate = (path, fields, requestOrigin = origin) => fetch(origin + path, {
+      method: 'POST', redirect: 'manual', headers: { Cookie: authenticated, Origin: requestOrigin, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ csrf: csrfOf(html), ...fields })
+    });
+    assert.equal((await mutate('/account/users', { username: 'new-user', password: 'initial-password' }, 'https://foreign.example')).status, 403);
+    assert.equal((await mutate('/account/password', { csrf: 'bad' })).status, 403);
+    assert.equal((await mutate('/account/users', { username: 'new-user', password: 'initial-password' })).headers.get('location'), '/?view=users&result=created');
+    assert.equal((await mutate('/account/password', { currentPassword: 'old', newPassword: 'new-password', confirmPassword: 'different' })).headers.get('location'), '/?view=account&result=invalid');
+    const jsonCreate = fields => fetch(origin + '/account/users', {
+      method: 'POST', headers: { Cookie: authenticated, Origin: origin, Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ username: 'another-user', password: 'initial-password', csrf: csrfOf(html), ...fields })
+    });
+    const created = await jsonCreate({});
+    assert.equal(created.status, 201);
+    assert.deepEqual(await created.json(), { result: 'created' });
+    const stale = await jsonCreate({ csrf: 'bad' });
+    assert.equal(stale.status, 403);
+    assert.deepEqual(await stale.json(), { result: 'session' });
+    const accountHtml = await (await fetch(origin + '/?view=account', { headers: { Cookie: authenticated } })).text();
+    assert.match(accountHtml, /troca de senha está desabilitada/);
+    const usersHtml = await (await fetch(origin + '/?view=users&result=created', { headers: { Cookie: authenticated } })).text();
+    assert.match(usersHtml, /Usuário criado com sucesso/);
+    assert.match(usersHtml, /Criar usuário/);
+    assert.match(usersHtml, /Promover a administrador/);
+    assert.ok(!usersHtml.includes(token));
+    assert.equal((await mutate('/account/promote', { username: 'regular', csrf: 'bad' })).status, 403);
+    assert.equal((await mutate('/account/promote', { username: 'regular' }, 'https://foreign.example')).status, 403);
+    assert.equal((await mutate('/account/promote', { username: 'regular' })).headers.get('location'), '/?view=users&result=promoted');
+    assert.ok(!accountHtml.includes(token));
     const isolated = await (await fetch(origin, { headers: { Cookie: cookie } })).text();
     assert.match(isolated, /name="username"/);
     assert.equal((await post('/logout', authenticated, csrfOf(html))).status, 303);

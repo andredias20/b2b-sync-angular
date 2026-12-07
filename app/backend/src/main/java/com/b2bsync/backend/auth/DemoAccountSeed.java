@@ -21,9 +21,24 @@ public class DemoAccountSeed implements ApplicationRunner {
   }
 
   @Override
+  @org.springframework.transaction.annotation.Transactional
   public void run(ApplicationArguments args) {
-    if (!accounts.existsById("Admin")) {
-      accounts.saveAndFlush(new Account("Admin", passwords.encode("Admin"), "demo-user"));
+    if (!accounts.existsById("admin") && accounts.existsById("Admin")) {
+      var legacy = accounts.findById("Admin").orElseThrow();
+      String userId = legacy.userId;
+      accounts.delete(legacy);
+      accounts.flush();
+      accounts.saveAndFlush(new Account("admin", passwords.encode("admin"), userId));
     }
+    seed("admin", "admin", "demo-user", "ADMIN");
+    seed("demo", "demo", "demo-viewer", "VIEWER");
+  }
+
+  private void seed(String username, String password, String userId, String role) {
+    var account = accounts.findById(username)
+        .orElseGet(() -> new Account(username, passwords.encode(password), userId));
+    account.role = role;
+    account.passwordLocked = true;
+    accounts.saveAndFlush(account);
   }
 }

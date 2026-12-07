@@ -60,17 +60,45 @@ function createSession(res: express.Response, token?: string, expiresIn = absolu
   res.cookie(cookieName, id, cookieOptions);
   return session;
 }
-app.post(['/login', '/logout'], async (req, res) => {
+app.post(['/login', '/logout', '/account/users', '/account/password', '/account/promote'], async (req, res) => {
   const current = sessionFor(req);
   const csrf = req.body?.csrf;
+  const jsonCreation = req.path === '/account/users' && req.get('accept') === 'application/json';
+  const creationReply = (result: string, status: number) => res.status(status).json({ result });
   if (req.get('origin') !== publicOrigin || !current || typeof csrf !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(csrf) ||
       csrf.length !== current[1].csrf.length || !timingSafeEqual(Buffer.from(csrf), Buffer.from(current[1].csrf))) {
-    res.sendStatus(403); return;
+    if (jsonCreation) creationReply('session', 403); else res.sendStatus(403); return;
   }
   if (req.path === '/logout') {
     sessions.delete(current[0]);
     res.clearCookie(cookieName, cookieOptions);
     res.redirect(303, '/login'); return;
+  }
+  if (req.path.startsWith('/account/')) {
+    if (!current[1].token) { if (jsonCreation) creationReply('session', 401); else res.sendStatus(401); return; }
+    const isPassword = req.path === '/account/password';
+    const isPromotion = req.path === '/account/promote';
+    const destination = isPassword ? 'account' : 'users';
+    const fields = isPassword ? ['currentPassword', 'newPassword'] : isPromotion ? ['username'] : ['username', 'password'];
+    if (fields.some(field => typeof req.body[field] !== 'string' || req.body[field].length > 200)
+        || (isPassword && req.body.newPassword !== req.body.confirmPassword)) {
+      if (jsonCreation) creationReply('invalid', 400); else res.redirect(303, '/?view=' + destination + '&result=invalid'); return;
+    }
+    try {
+      const response = await fetch(new URL(isPassword ? '/api/account/password' : isPromotion ? '/api/users/promote' : '/api/users', backend), {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + current[1].token },
+        body: JSON.stringify(Object.fromEntries(fields.map(field => [field, req.body[field]]))),
+        signal: AbortSignal.timeout(5000)
+      });
+      if (response.ok && isPassword) {
+        sessions.delete(current[0]); res.clearCookie(cookieName, cookieOptions);
+        res.redirect(303, '/login?passwordChanged=1'); return;
+      }
+      const result = response.ok ? (isPromotion ? 'promoted' : 'created') : response.status === 409 ? 'duplicate' : response.status === 403 ? 'forbidden' : response.status === 404 ? 'missing' : response.status === 400 ? 'invalid' : 'unavailable';
+      if (jsonCreation) creationReply(result, response.ok ? 201 : [400, 401, 403, 409].includes(response.status) ? response.status : 503);
+      else res.redirect(303, '/?view=' + destination + '&result=' + result);
+    } catch { if (jsonCreation) creationReply('unavailable', 503); else res.redirect(303, '/?view=' + destination + '&result=unavailable'); }
+    return;
   }
   const { username, password } = req.body;
   if (typeof username !== 'string' || typeof password !== 'string' || username.length > 100 || password.length > 200) {
@@ -94,14 +122,38 @@ app.get(['/', '/login'], async (req, res, next) => {
   if (!session) session = createSession(res);
   const page: OperationsPage = {
     state: req.query['invalid'] ? 'expired' : 'guest', operations: [], csrf: session.csrf,
-    loginUnavailable: Boolean(req.query['unavailable'])
+    loginUnavailable: Boolean(req.query['unavailable']),
+    passwordChanged: req.query['passwordChanged'] === '1',
+    accountView: req.query['view'] === 'account',
+    usersView: req.query['view'] === 'users',
+    accountResult: ['created', 'promoted', 'missing', 'duplicate', 'forbidden', 'invalid', 'unavailable'].includes(String(req.query['result'])) ? String(req.query['result']) : undefined
   };
   if (session.token) {
     try {
       const response = await fetch(new URL('/api/operations', backend), {
         headers: { Authorization: 'Bearer ' + session.token }, signal: AbortSignal.timeout(5000)
       });
-      if (response.ok) { page.operations = await response.json(); page.state = 'ready'; }
+      if (response.ok) { page.operations = await response.json(); page.state = 'ready';
+        const profile = await fetch(new URL('/api/account', backend), {
+          headers: { Authorization: 'Bearer ' + session.token }, signal: AbortSignal.timeout(5000)
+        });
+        if (profile.ok) {
+          const account = await profile.json();
+          if (typeof account.username === 'string' && ['ADMIN', 'USER', 'VIEWER'].includes(account.role))
+            page.account = { username: account.username, role: account.role, passwordChangeAllowed: account.passwordChangeAllowed === true };
+        }
+        if (page.account?.role === 'ADMIN') {
+          try {
+            const users = await fetch(new URL('/api/users', backend), {
+              headers: { Authorization: 'Bearer ' + session.token }, signal: AbortSignal.timeout(5000)
+            });
+            if (!users.ok) throw new Error('Users unavailable');
+            const values = await users.json() as NonNullable<OperationsPage['users']>;
+            if (!Array.isArray(values)) throw new Error('Invalid users');
+            page.users = values.map(value => ({ username: value.username, role: value.role, passwordChangeAllowed: value.passwordChangeAllowed === true }));
+          } catch { page.usersUnavailable = true; }
+        }
+      }
       else if (response.status === 401) {
         const current = sessionFor(req);
         if (current) sessions.delete(current[0]);

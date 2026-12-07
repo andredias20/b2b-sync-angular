@@ -1,4 +1,4 @@
-# Especificação inicial
+# Especificações do B2B Sync
 
 O sistema centraliza vendas B2C de marketplaces e lojas virtuais para que o usuário acompanhe quanto espera receber, quanto recebeu e quais vendas precisam de conferência.
 
@@ -19,3 +19,11 @@ O [plano de tarefas](tasks.md) detalha as entregas e o contrato da demonstraçã
 - [Login e sessão BFF](features/bff-authentication.md).
 - [Contrato de autenticação](contracts/authentication.md).
 - [Decisão de arquitetura](../docs/decisions/bff-session.md).
+
+## Experiência e gestão
+
+- [Visão consolidada do produto](../spec-handwritten.md).
+- [Interface, navegação e temas](features/application-experience.md).
+- [Contas, permissões e provisionamento](features/account-management.md).
+- [Permissões de conta](../docs/decisions/account-permissions.md).
+- [Operações gerenciais compartilhadas](../docs/decisions/shared-operations-view.md).

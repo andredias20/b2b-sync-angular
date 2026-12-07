@@ -1,1 +1,147 @@
-/* You can add global styles to this file, and also import other style files */
+:root {
+  color-scheme: light;
+  --bg:#f5f7fb;
+  --surface:#fff;
+  --subtle:#f0f3f9;
+  --text:#17243c;
+  --muted:#596980;
+  --line:#dce3ed;
+  --primary:#3856c7;
+  --primary-hover:#2944aa;
+  --accent:#eef1ff;
+  --danger-bg:#fff0ed;
+  --danger:#a43724;
+  --success-bg:#e7f5ed;
+  --success:#216442;
+  --pending-bg:#fff4d8;
+  --pending:#795700;
+  --shadow:0 12px 40px #162a4c0b;
+
+}
+:root[data-theme='dark'] {
+  color-scheme:dark;
+  --bg:#111824;
+  --surface:#1a2433;
+  --subtle:#212e40;
+  --text:#e8edf7;
+  --muted:#a5b4ca;
+  --line:#354359;
+  --primary:#9aaeff;
+  --primary-hover:#b5c3ff;
+  --accent:#2b3659;
+  --danger-bg:#472b2a;
+  --danger:#ffb6a6;
+  --success-bg:#203e34;
+  --success:#93ddba;
+  --pending-bg:#443b25;
+  --pending:#edce7d;
+  --shadow:none;
+
+}
+@media(prefers-color-scheme:dark) {
+  :root:not([data-theme='light']):not([data-theme='dark']) {
+  color-scheme:dark;
+  --bg:#111824;
+  --surface:#1a2433;
+  --subtle:#212e40;
+  --text:#e8edf7;
+  --muted:#a5b4ca;
+  --line:#354359;
+  --primary:#9aaeff;
+  --primary-hover:#b5c3ff;
+  --accent:#2b3659;
+  --danger-bg:#472b2a;
+  --danger:#ffb6a6;
+  --success-bg:#203e34;
+  --success:#93ddba;
+  --pending-bg:#443b25;
+  --pending:#edce7d;
+  --shadow:none;
+
+}
+}
+* {
+  box-sizing:border-box;
+
+} body {
+  margin:0;
+  background:var(--bg);
+  color:var(--text);
+  font:14px/1.6 system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+
+} button,input,select {
+  font:inherit;
+
+} button,a,input,select {
+  -webkit-tap-highlight-color:transparent;
+
+} :focus-visible {
+  outline:3px solid var(--primary);
+  outline-offset:3px;
+
+} button,.button {
+  cursor:pointer;
+  border:1px solid transparent;
+  border-radius:8px;
+  padding:10px 16px;
+  background:var(--primary);
+  color:var(--bg);
+  font-weight:650;
+  text-decoration:none;
+  display:inline-block;
+
+} button:hover,.button:hover {
+  background:var(--primary-hover);
+
+} button:disabled {
+  cursor:wait;
+  opacity:.7;
+
+} input,select {
+  border:1px solid var(--line);
+  border-radius:8px;
+  padding:11px 12px;
+  background:var(--surface);
+  color:var(--text);
+  min-width:0;
+
+} input::placeholder {
+  color:var(--muted);
+
+} label {
+  display:block;
+  font-weight:600;
+  margin-bottom:7px;
+
+} h1,h2,h3,p {
+  margin-top:0;
+
+} h1 {
+  font-size:clamp(24px,3vw,32px);
+  line-height:1.25;
+  letter-spacing:-.8px;
+  margin-bottom:10px;
+
+} h2 {
+  font-size:17px;
+  margin-bottom:5px;
+
+} h3 {
+  font-size:17px;
+  margin-bottom:8px;
+
+} p {
+  color:var(--muted);
+
+} .sr-only {
+  position:absolute;
+  width:1px;
+  height:1px;
+  padding:0;
+  margin:-1px;
+  overflow:hidden;
+  clip:rect(0,0,0,0);
+  white-space:nowrap;
+  border:0;
+
+}

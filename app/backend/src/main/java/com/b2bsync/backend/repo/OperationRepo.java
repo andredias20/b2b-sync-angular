@@ -12,5 +12,4 @@ public interface OperationRepo extends JpaRepository<Operation, Long> {
           + " :id or o.payoutEventId = :id)")
   boolean eventExists(String connection, String id);
 
-  List<Operation> findAllByConnectionIdIn(Collection<String> ids);
 }

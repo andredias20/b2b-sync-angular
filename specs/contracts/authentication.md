@@ -9,6 +9,6 @@
 
 ## Interno: Spring Boot
 
-- `POST /auth/login`, JSON `{"username":"Admin","password":"Admin"}`. Resposta 200: `{"accessToken":"<JWT>","expiresIn":28800}`; inválidas: 401. Esse endpoint não exige JWT prévio e não é publicado pelo gateway.
-- `GET /api/operations`: Bearer JWT inserido pelo BFF. JWT ausente/inválido/expirado: 401. Recursos limitados ao `sub`.
+- `POST /auth/login`, JSON `{"username":"admin","password":"admin"}`. Resposta 200: `{"accessToken":"<JWT>","expiresIn":28800}`; inválidas: 401. Esse endpoint não exige JWT prévio e não é publicado pelo gateway.
+- `GET /api/operations`: Bearer JWT inserido pelo BFF. JWT ausente/inválido/expirado: 401. Consulta compartilhada de todas as operações para usuários autenticados; sem filtro pelo `sub`. Autorização de ingestão por conexão permanece independente.
 - O JWT usa HS256 e segredo de pelo menos 32 bytes; nunca é resposta de um endpoint público do BFF.

@@ -1,68 +1,137 @@
-<img src="assets/icon.svg" width="64" height="64" alt="">
+<img src="assets/icon.svg" width="64" height="64" alt="Ícone do B2B Sync">
 
-# b2b-sync-angular
+# B2B Sync
 
-Projeto demonstrativo de uma aplicação para centralizar operações de venda B2C realizadas em marketplaces e plataformas de e-commerce, conciliando os valores das vendas com os repasses a receber.
+Visão gerencial de vendas e conciliação de repasses de marketplaces e lojas virtuais, com **Angular SSR, BFF e Spring Boot**.
 
-## Objetivo
+Projeto de portfólio desenvolvido com **Spec Driven Development**: comportamento e contratos documentados antes da implementação, com critérios de aceitação e testes reproduzíveis.
 
-Construir um projeto de portfólio que demonstre conhecimento em Angular e a aplicação de **Spec Driven Development**: definir o comportamento esperado e os critérios de aceitação antes da implementação, usando essas especificações para orientar o desenvolvimento e a validação.
+[Especificação consolidada](spec-handwritten.md) · [Specs e contratos](specs/README.md) · [Decisões de arquitetura](docs/decisions/) · [Histórico de validação](specs/tasks.md)
 
-## Escopo inicial previsto
+## Funcionalidades
 
-- Centralizar informações de vendas originadas em diferentes plataformas.
-- Relacionar valores de venda aos respectivos repasses previstos e recebidos.
-- Evidenciar divergências para apoiar a conciliação financeira.
+- Consulta compartilhada de vendas para todos os usuários autenticados.
+- Conciliação de repasses: pendentes, conciliados e divergentes, com recebimento idempotente de eventos.
+- Indicadores financeiros, tabela de operações, busca e filtros expansíveis por situação, plataforma e conexão.
+- Interface responsiva em português, com CSS próprio, sem Tailwind, e temas automático, claro e escuro.
+- Login por sessão BFF, preferências de conta e alteração da própria senha.
+- Painel administrativo para listar contas, criar usuários em modal com feedback e promover usuários a administrador.
+- Ambiente Docker Compose com gateway, persistência e simulador de e-commerce.
 
-As integrações e regras de conciliação serão detalhadas nas especificações. Nesta etapa, o projeto tem finalidade demonstrativa.
+## Arquitetura
 
-## Arquitetura planejada
+| Camada | Implementação | Responsabilidade |
+| --- | --- | --- |
+| Entrada pública | Nginx | Encaminhar interface e webhooks |
+| Interface e BFF | Angular 21 SSR, Node.js e Express | Renderizar a interface, manter sessões e intermediar autenticação/API |
+| API interna | Spring Boot 3.4, Java 21 e JPA | Validar acessos, gerenciar contas e conciliar operações |
+| Persistência local | H2 em volume Docker | Preservar contas, conexões e operações |
+| Integração demonstrada | Simulador `fake-ecommerce` | Enviar vendas e repasses autenticados |
 
-- **Frontend:** Angular com renderização no servidor (SSR).
-- **Camada de servidor do frontend:** intermediar o acesso aos serviços internos, mantendo credenciais de integração e detalhes desses serviços fora do navegador.
-- **Backend:** Spring Boot com Java 21, responsável pelas regras de negócio e pelo acesso aos dados.
+O navegador recebe um cookie de sessão opaco e HttpOnly. JWTs ficam exclusivamente no BFF; hashes, tokens e configuração interna não chegam ao HTML ou bundle Angular. Origin e CSRF protegem os formulários; autorização é validada no Spring.
 
-### Acesso e segurança
+As vendas são compartilhadas no espaço de negócio desta instalação. Credenciais de ingestão continuam autorizadas por conexão; permissões administrativas dependem do perfil da conta.
 
-O SSR participa da arquitetura de apresentação, mas não impede, por si só, chamadas externas às rotas da aplicação. Qualquer endpoint acessível pelo navegador também pode ser chamado por outros clientes.
+## Executar localmente
 
-A proteção será baseada em autenticação e autorização no servidor, com validação do acesso a cada recurso. Os serviços internos deverão ter acesso restrito na infraestrutura e ser consumidos pela camada de servidor, sem exposição direta à internet. Credenciais e tokens das plataformas integradas deverão permanecer no servidor.
+Requisitos: **Docker com Compose v2** e **OpenSSL** para gerar o segredo local.
 
-CORS poderá limitar chamadas feitas por navegadores de outras origens, mas não substitui autenticação, autorização ou restrições de rede. O domínio de origem de uma requisição não será usado como garantia de acesso legítimo.
-
-## Desenvolvimento orientado por especificações
-
-O fluxo proposto para cada funcionalidade é:
-
-1. Descrever o problema, os cenários de uso e as regras de negócio.
-2. Definir os critérios de aceitação e os contratos necessários.
-3. Implementar a funcionalidade conforme a especificação.
-4. Validar o comportamento e registrar decisões relevantes.
-
-## Demonstração local
-
-Na raiz, copie `.env.example` para `.env` e preencha `JWT_SECRET` com um segredo gerado por `openssl rand -hex 32`. Nunca versione o `.env`. O exemplo ativa o perfil **demo**, que cria idempotentemente usuário **Admin** e senha **Admin**, exclusivamente para testes. Remova `demo` de `SPRING_PROFILES_ACTIVE` fora desse ambiente.
+Na raiz do repositório:
 
 ```sh
 cp .env.example .env
-# Edite JWT_SECRET no .env antes de continuar.
-docker compose --env-file .env -f deploy/compose.yaml up --build -d --wait
-export DEMO_TOKEN="$(docker compose --env-file .env -f deploy/compose.yaml run --rm -T token-issuer)"
-docker compose --env-file .env -f deploy/compose.yaml run --rm --build simulator
+openssl rand -hex 32
 ```
 
-Abra [localhost:4000/login](http://localhost:4000/login) e entre com Admin/Admin. Não é necessário copiar tokens para a interface. O emissor acima atende somente a ferramenta de simulação, separadamente do login. A venda DEMO-1001 deve aparecer conciliada, com venda de R$ 100,00 e repasse de R$ 90,00. Reexecutar o simulador verifica reentregas.
+Copie o valor gerado para `JWT_SECRET` no `.env`. O arquivo é ignorado pelo Git. Depois execute:
 
-O BFF guarda JWTs em memória e entrega apenas cookie de sessão opaco ao navegador. Sessões expiram em 30 minutos de inatividade ou 8 horas no total e são perdidas no reinício do frontend. Esta versão usa uma instância; múltiplas réplicas exigem armazenamento compartilhado. HTTPS exige `SESSION_COOKIE_SECURE=true` e `PUBLIC_ORIGIN` correspondente à origem externa. Login e logout validam origem e token CSRF.
+```sh
+docker compose --env-file .env -f deploy/compose.yaml up --build -d --wait
+```
 
-Java usa `application.properties` com variáveis de ambiente. Node carrega `.env` no diretório de execução, ou arquivo indicado por `ENV_FILE`; no Compose as variáveis são injetadas explicitamente. Para Node fora do Docker, ajuste BACKEND_URL ao endereço local e use `ENV_FILE` apontando para o arquivo da raiz. Não há configuração secreta no bundle Angular.
+Acesse [http://localhost:4000/login](http://localhost:4000/login).
 
-O gateway publica interface e webhooks; a API e o login do Spring ficam na rede interna. O volume preserva usuários e vendas. Para encerrar: `docker compose --env-file .env -f deploy/compose.yaml down`.
+O `.env.example` ativa `SPRING_PROFILES_ACTIVE=demo`, que provisiona exclusivamente para demonstração:
 
-Consulte as [specs](specs/README.md), o [contrato de autenticação](specs/contracts/authentication.md) e a [decisão de BFF](docs/decisions/bff-session.md).
+| Usuário | Senha | Perfil |
+| --- | --- | --- |
+| `admin` | `admin` | Administrador: cria, lista e promove usuários |
+| `demo` | `demo` | Somente leitura da visão gerencial |
 
-## Validação
+Somente essas duas contas têm troca de senha bloqueada. Novos usuários criados pelo administrador podem alterar suas senhas em **Minha conta**, inclusive após promoção. Ambas as contas predefinidas são criadas apenas com o perfil `demo`; remova esse perfil fora da demonstração. Não existe cadastro público.
 
-- Backend: `cd app/backend && mvn test` (Java 21 e Maven).
-- Interface: `cd app/frontend && npm ci && npm test -- --watch=false`.
-- Sessão BFF por HTTP: `cd app/frontend && npm run test:bff` (build e backend simulado para testar cookie, CSRF, isolamento, logout e expiração).
+### Carregar uma venda de demonstração
+
+O emissor abaixo fornece uma credencial exclusiva da ferramenta de simulação; não é necessário copiar tokens para a interface.
+
+```sh
+export DEMO_TOKEN="$(docker compose --env-file .env -f deploy/compose.yaml run --rm -T token-issuer)"
+docker compose --env-file .env -f deploy/compose.yaml run --rm --build simulator
+unset DEMO_TOKEN
+```
+
+A operação `DEMO-1001` deve aparecer para qualquer usuário autenticado: venda de **R$ 100,00**, previsto e recebido de **R$ 90,00**, situação **Conciliada**. Reexecutar o simulador não duplica os eventos.
+
+### Encerrar ou atualizar
+
+```sh
+# Encerrar preservando os dados no volume
+docker compose --env-file .env -f deploy/compose.yaml down
+
+# Reconstruir e iniciar com o código atualizado
+docker compose --env-file .env -f deploy/compose.yaml up --build -d --wait
+```
+
+Reiniciar o frontend encerra as sessões em memória. Recarregue a página e entre novamente antes de enviar um formulário.
+
+## Desenvolvimento e testes
+
+Para executar os testes fora dos containers: **Java 21 + Maven**, **Node.js 22** e npm compatível com o `package.json` do frontend.
+
+```sh
+# Backend
+cd app/backend
+mvn test
+```
+
+Em outro terminal, a partir da raiz:
+
+```sh
+cd app/frontend
+npm ci
+npm test -- --watch=false
+npm run test:bff
+```
+
+`test:bff` inclui o build de produção e exercita o BFF por HTTP com um backend simulado: cookies, CSRF, origem, rotação e expiração de sessão, ausência de tokens no HTML e fluxos administrativos. Os testes Spring verificam as regras de negócio e autorização reais.
+
+Para validar o pacote Java sem instalar Maven/Java localmente:
+
+```sh
+docker build -t b2b-sync-backend-check app/backend
+```
+
+O Dockerfile executa `mvn package`, incluindo os testes.
+
+## Estrutura do repositório
+
+```text
+app/frontend/           Angular SSR e BFF
+app/backend/            API Spring Boot
+specs/                  Funcionalidades, contratos e critérios de aceitação
+docs/decisions/         Decisões arquiteturais
+deploy/                 Compose, Nginx e emissor da simulação
+simulators/             Integrações demonstrativas
+spec-handwritten.md     Visão consolidada do produto
+```
+
+Documentação e interface estão em português; nomes de arquivos, classes, métodos e configurações usam inglês. O contexto auxiliar em `.local/prompts/` fica fora do Git; requisitos compartilhados ficam nas specs versionadas.
+
+## Configuração e limites atuais
+
+- Configure origem pública, backend, cookie e tempos de sessão pelo ambiente. Consulte [.env.example](.env.example) e a [spec de configuração](specs/features/environment-configuration.md).
+- HTTPS exige `SESSION_COOKIE_SECURE=true` e `PUBLIC_ORIGIN` correspondente à origem externa.
+- Sessões ficam em memória: padrão de 30 minutos de inatividade e limite absoluto de 8 horas. Múltiplas instâncias exigem armazenamento compartilhado. A troca de senha encerra a sessão atual; não revoga imediatamente outras sessões.
+- A instalação representa um espaço de negócio compartilhado. Não há isolamento entre empresas/tenants nem segmentação por vendedor.
+- LDAP, recuperação de senha, desativação e rebaixamento de contas são evoluções futuras. O perfil padrão não provisiona automaticamente um administrador.
+- O build atual passa com aviso de orçamento do CSS do componente principal. Separar a interface em componentes menores é uma melhoria técnica pendente.
