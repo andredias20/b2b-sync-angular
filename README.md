@@ -1,68 +1,133 @@
 <img src="assets/icon.svg" width="64" height="64" alt="">
 
-# b2b-sync-angular
+# B2B Sync
 
-Projeto demonstrativo de uma aplicação para centralizar operações de venda B2C realizadas em marketplaces e plataformas de e-commerce, conciliando os valores das vendas com os repasses a receber.
+Aplicação demonstrativa para conciliar vendas B2C de marketplaces e lojas virtuais. A interface reúne o valor de cada venda, o repasse previsto pela plataforma e o valor recebido para identificar operações pendentes ou divergentes.
 
-## Objetivo
+**Angular 21 com SSR · Node.js · Spring Boot · Java 21 · H2 · Docker Compose**
 
-Construir um projeto de portfólio que demonstre conhecimento em Angular e a aplicação de **Spec Driven Development**: definir o comportamento esperado e os critérios de aceitação antes da implementação, usando essas especificações para orientar o desenvolvimento e a validação.
+## Como funciona a conciliação
 
-## Escopo inicial previsto
+Uma venda de **R$ 100,00** pode ter um repasse previsto de **R$ 90,00**. O sistema compara o recebimento com essa previsão. A diferença entre o valor bruto da venda e o repasse previsto, por si só, não indica divergência.
 
-- Centralizar informações de vendas originadas em diferentes plataformas.
-- Relacionar valores de venda aos respectivos repasses previstos e recebidos.
-- Evidenciar divergências para apoiar a conciliação financeira.
+| Repasse previsto | Repasse recebido | Resultado |
+| --- | --- | --- |
+| R$ 90,00 | Aguardando confirmação | Pendente |
+| R$ 90,00 | R$ 90,00 | Conciliada |
+| R$ 90,00 | R$ 85,00 | Divergente, com R$ 5,00 a menos |
 
-As integrações e regras de conciliação serão detalhadas nas especificações. Nesta etapa, o projeto tem finalidade demonstrativa.
+O vínculo entre venda e repasse usa a conexão de origem e a referência da venda. Assim, duas lojas podem usar a mesma referência sem misturar recebimentos.
 
-## Arquitetura planejada
-
-- **Frontend:** Angular com renderização no servidor (SSR).
-- **Camada de servidor do frontend:** intermediar o acesso aos serviços internos, mantendo credenciais de integração e detalhes desses serviços fora do navegador.
-- **Backend:** Spring Boot com Java 21, responsável pelas regras de negócio e pelo acesso aos dados.
-
-### Acesso e segurança
-
-O SSR participa da arquitetura de apresentação, mas não impede, por si só, chamadas externas às rotas da aplicação. Qualquer endpoint acessível pelo navegador também pode ser chamado por outros clientes.
-
-A proteção será baseada em autenticação e autorização no servidor, com validação do acesso a cada recurso. Os serviços internos deverão ter acesso restrito na infraestrutura e ser consumidos pela camada de servidor, sem exposição direta à internet. Credenciais e tokens das plataformas integradas deverão permanecer no servidor.
-
-CORS poderá limitar chamadas feitas por navegadores de outras origens, mas não substitui autenticação, autorização ou restrições de rede. O domínio de origem de uma requisição não será usado como garantia de acesso legítimo.
-
-## Desenvolvimento orientado por especificações
-
-O fluxo proposto para cada funcionalidade é:
-
-1. Descrever o problema, os cenários de uso e as regras de negócio.
-2. Definir os critérios de aceitação e os contratos necessários.
-3. Implementar a funcionalidade conforme a especificação.
-4. Validar o comportamento e registrar decisões relevantes.
+O [escopo atual](specs/features/payout-reconciliation.md) considera um repasse final por venda. Cálculo de tarifas, repasses parciais ou agrupados e estornos ficam fora da demonstração.
 
 ## Demonstração local
 
-Na raiz, copie `.env.example` para `.env` e preencha `JWT_SECRET` com um segredo gerado por `openssl rand -hex 32`. Nunca versione o `.env`. O exemplo ativa o perfil **demo**, que cria idempotentemente usuário **Admin** e senha **Admin**, exclusivamente para testes. Remova `demo` de `SPRING_PROFILES_ACTIVE` fora desse ambiente.
+Instale Docker com Compose v2 e OpenSSL. Execute os comandos na raiz do repositório.
+
+### 1. Configure o ambiente
+
+Na primeira execução, crie o arquivo de configuração e gere um segredo local.
 
 ```sh
 cp .env.example .env
-# Edite JWT_SECRET no .env antes de continuar.
+openssl rand -hex 32
+```
+
+Cole o valor gerado em `JWT_SECRET` no arquivo `.env`. Se já tiver um `.env`, preserve o arquivo e confira as variáveis com base no [modelo](.env.example).
+
+> **Atenção**
+>
+> Nunca versione o `.env`. O perfil `demo` cria a conta local com usuário e senha `Admin`. Fora da demonstração, remova `demo` de `SPRING_PROFILES_ACTIVE` e use um banco separado.
+
+### 2. Inicie os serviços
+
+```sh
 docker compose --env-file .env -f deploy/compose.yaml up --build -d --wait
+```
+
+### 3. Simule uma venda e um repasse
+
+O simulador usa um token próprio, independente do login na interface. Execute os dois comandos no mesmo terminal.
+
+```sh
 export DEMO_TOKEN="$(docker compose --env-file .env -f deploy/compose.yaml run --rm -T token-issuer)"
 docker compose --env-file .env -f deploy/compose.yaml run --rm --build simulator
 ```
 
-Abra [localhost:4000/login](http://localhost:4000/login) e entre com Admin/Admin. Não é necessário copiar tokens para a interface. O emissor acima atende somente a ferramenta de simulação, separadamente do login. A venda DEMO-1001 deve aparecer conciliada, com venda de R$ 100,00 e repasse de R$ 90,00. Reexecutar o simulador verifica reentregas.
+### 4. Confira o resultado
 
-O BFF guarda JWTs em memória e entrega apenas cookie de sessão opaco ao navegador. Sessões expiram em 30 minutos de inatividade ou 8 horas no total e são perdidas no reinício do frontend. Esta versão usa uma instância; múltiplas réplicas exigem armazenamento compartilhado. HTTPS exige `SESSION_COOKIE_SECURE=true` e `PUBLIC_ORIGIN` correspondente à origem externa. Login e logout validam origem e token CSRF.
+Acesse [localhost:4000/login](http://localhost:4000/login) com o usuário **Admin** e a senha **Admin**. A venda **DEMO-1001** deve aparecer conciliada, com valor bruto de **R$ 100,00** e repasse de **R$ 90,00**.
 
-Java usa `application.properties` com variáveis de ambiente. Node carrega `.env` no diretório de execução, ou arquivo indicado por `ENV_FILE`; no Compose as variáveis são injetadas explicitamente. Para Node fora do Docker, ajuste BACKEND_URL ao endereço local e use `ENV_FILE` apontando para o arquivo da raiz. Não há configuração secreta no bundle Angular.
+Execute o simulador novamente para verificar se a reentrega dos eventos preserva uma única venda.
 
-O gateway publica interface e webhooks; a API e o login do Spring ficam na rede interna. O volume preserva usuários e vendas. Para encerrar: `docker compose --env-file .env -f deploy/compose.yaml down`.
+### 5. Encerre a demonstração
 
-Consulte as [specs](specs/README.md), o [contrato de autenticação](specs/contracts/authentication.md) e a [decisão de BFF](docs/decisions/bff-session.md).
+```sh
+unset DEMO_TOKEN
+docker compose --env-file .env -f deploy/compose.yaml down
+```
 
-## Validação
+O volume `backend-data` mantém usuários e vendas entre execuções. As sessões terminam quando o servidor do frontend reinicia.
 
-- Backend: `cd app/backend && mvn test` (Java 21 e Maven).
-- Interface: `cd app/frontend && npm ci && npm test -- --watch=false`.
-- Sessão BFF por HTTP: `cd app/frontend && npm run test:bff` (build e backend simulado para testar cookie, CSRF, isolamento, logout e expiração).
+## Arquitetura
+
+O Nginx publica a aplicação e os webhooks na porta local `4000`. A API de consulta e o login do Spring ficam na rede interna do Compose.
+
+```text
+Navegador ──► Nginx ──► Angular SSR + BFF (Node.js) ──► Spring Boot ──► H2
+Simulador ──► Nginx ──► Webhooks ──────────────────────► Spring Boot
+```
+
+| Diretório | Responsabilidade |
+| --- | --- |
+| [app/frontend](app/frontend/) | Interface Angular, renderização no servidor e gestão de sessões pelo Backend for Frontend (BFF) |
+| [app/backend](app/backend/) | Autenticação, autorização, processamento de eventos, conciliação e persistência |
+| [deploy](deploy/) | Orquestração dos serviços, roteamento e emissão de tokens para o simulador |
+| [simulators/fake-ecommerce](simulators/fake-ecommerce/) | Simulação de uma plataforma de e-commerce e reentrega de eventos |
+
+### Sessão e segurança
+
+- O Spring autentica o usuário e verifica as permissões de acesso aos recursos. SSR e CORS não substituem esses controles.
+- O BFF mantém os JWTs em memória. O navegador recebe um cookie com identificador opaco de sessão. Login e logout validam a origem e o token CSRF.
+- Por padrão, a sessão expira após 30 minutos de inatividade ou 8 horas de duração total, o que ocorrer primeiro. A demonstração usa uma instância do BFF. Múltiplas réplicas exigem armazenamento compartilhado de sessões.
+
+### Configuração por ambiente
+
+O Compose injeta as variáveis nos serviços. O Spring as lê por meio de `application.properties`. Fora do Docker, o Node.js carrega o `.env` do diretório de execução ou o arquivo indicado por `ENV_FILE`.
+
+| Cenário | Ajuste |
+| --- | --- |
+| Alterar a porta local | Atualize `DEMO_PORT` e inclua a nova porta em `PUBLIC_ORIGIN`. |
+| Executar o BFF fora do Docker | Aponte `ENV_FILE` para o `.env` da raiz e ajuste `BACKEND_URL` para o endereço acessível do Spring. |
+| Usar HTTPS | Defina `SESSION_COOKIE_SECURE=true` e configure `PUBLIC_ORIGIN` com a origem externa da aplicação. |
+
+## Testes
+
+Execute cada bloco a partir da raiz do repositório.
+
+**Backend** · Java 21 e Maven
+
+```sh
+cd app/backend
+mvn test
+```
+
+**Interface e BFF** · Node.js 22 e npm
+
+```sh
+cd app/frontend
+npm ci
+npm test -- --watch=false
+npm run test:bff
+```
+
+O comando `test:bff` compila a aplicação e usa um backend simulado para verificar por HTTP o cookie de sessão, a proteção CSRF, o isolamento entre sessões, o logout e a expiração.
+
+## Desenvolvimento orientado por especificações
+
+Este projeto de portfólio adota *Spec-Driven Development*. Cada funcionalidade começa com cenários de uso, contratos e critérios de aceitação que orientam a implementação e os testes.
+
+- [Especificações](specs/README.md) e [plano de tarefas](specs/tasks.md)
+- [Contrato de webhooks](specs/contracts/webhook.md) e [API de consulta](specs/contracts/frontend-api.md)
+- [Contrato de autenticação](specs/contracts/authentication.md) e [configuração por ambiente](specs/features/environment-configuration.md)
+- [Decisão de arquitetura sobre sessões no BFF](docs/decisions/bff-session.md)
