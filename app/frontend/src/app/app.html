@@ -1,34 +1,147 @@
-<main>
-  <header><h1>Operações de venda</h1>
-  @if (page.state === 'ready' || page.state === 'error') {
-    <form method="post" action="/logout"><input type="hidden" name="csrf" [value]="page.csrf"><button>Sair</button></form>
-  }
-  </header>
-  @switch (page.state) {
-    @case ('ready') {
-      @if (!page.operations.length) { <p>Ainda não há vendas.</p> }
-      @else {
-        <div class="scroll"><table><caption>Conciliação de repasses</caption>
-          <thead><tr><th>Plataforma</th><th>Conexão</th><th>Venda</th><th>Valor da venda</th><th>Previsto</th><th>Recebido</th><th>Situação</th><th>Diferença</th></tr></thead>
-          <tbody>@for (op of page.operations; track op.connectionId + '/' + op.saleReference) {
-            <tr><td>{{op.platform}}</td><td>{{op.connectionId}}</td><td>{{op.saleReference}}</td>
-              <td>{{money.format(op.saleAmount)}}</td><td>{{money.format(op.expectedAmount)}}</td>
-              <td>{{op.receivedAmount === null ? '—' : money.format(op.receivedAmount)}}</td>
-              <td>{{labels[op.status]}}</td><td>{{op.receivedAmount === null ? '—' : money.format(op.receivedAmount - op.expectedAmount)}}</td></tr>
-          }</tbody></table></div>
-      }
-    }
-    @case ('error') { <p role="alert">Não foi possível consultar as vendas. <a href="/">Tentar novamente</a></p> }
-    @default {
-      @if (page.state === 'expired') { <p role="alert">Credenciais inválidas ou sessão expirada.</p> }
-      @if (page.loginUnavailable) { <p role="alert">Login indisponível. Tente novamente.</p> }
-      <form method="post" action="/login">
-        <input type="hidden" name="csrf" [value]="page.csrf">
-        <label for="username">Usuário</label>
-        <input id="username" name="username" required autocomplete="username" maxlength="100">
-        <label for="password">Senha</label>
-        <input id="password" name="password" type="password" required autocomplete="current-password" maxlength="200"><button>Entrar</button>
-      </form>
-    }
-  }
-</main>
+@if (authenticated) {
+  <a class="skip-link" href="#content">Ir para o conteúdo</a>
+  <div class="shell">
+    <aside [class.open]="menuOpen" aria-label="Menu principal">
+      <a class="brand" href="/" aria-label="B2B Sync, início"><span class="brand-mark">B</span> B2B Sync</a>
+      <p class="nav-label">ESPAÇO DE TRABALHO</p>
+      <nav>
+        <button type="button" [class.active]="view === 'operations'" [attr.aria-current]="view === 'operations' ? 'page' : null" (click)="selectView('operations')">Operações de venda</button>
+        <button type="button" [class.active]="view === 'account'" [attr.aria-current]="view === 'account' ? 'page' : null" (click)="selectView('account')">Minha conta</button>
+        @if (page.account?.role === 'ADMIN') { <button type="button" [class.active]="view === 'users'" [attr.aria-current]="view === 'users' ? 'page' : null" (click)="selectView('users')">Usuários</button> }
+      </nav>
+      <div class="sidebar-note">Visibilidade para as vendas.<br>Clareza para os repasses.</div>
+    </aside>
+    <div class="workspace">
+      <header class="topbar">
+        <button class="menu-toggle secondary" type="button" [attr.aria-expanded]="menuOpen" (click)="menuOpen = !menuOpen">Menu</button>
+        <span class="breadcrumb">Área de trabalho <span aria-hidden="true">/</span> {{view === 'operations' ? 'Operações' : view === 'users' ? 'Usuários' : 'Minha conta'}}</span>
+        <div class="top-actions">
+          <button class="secondary theme-toggle" type="button" (click)="toggleTheme()" aria-label="Alternar entre tema claro e escuro" title="Alternar entre tema claro e escuro"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="1.8"/><path d="M12 4a8 8 0 0 1 0 16Z" fill="currentColor"/></svg></button>
+          <button class="secondary account-button" type="button" (click)="selectView('account')">Minha conta</button>
+          <form method="post" action="/logout"><input type="hidden" name="csrf" [value]="page.csrf"><button class="secondary">Sair</button></form>
+        </div>
+      </header>
+      <main id="content" tabindex="-1">
+        @if (notificationVisible && page.accountResult) {
+          <div class="notification" [class.success]="page.accountResult === 'created' || page.accountResult === 'promoted'">
+            <div role="status"><strong>{{page.accountResult === 'created' || page.accountResult === 'promoted' ? 'Concluído' : 'Não foi possível concluir'}}</strong><p>{{accountMessages[page.accountResult]}}</p></div>
+            <button type="button" class="secondary" aria-label="Fechar notificação" (click)="notificationVisible = false">Fechar</button>
+          </div>
+        }
+        @if (view === 'account') {
+          <div class="page-heading"><p class="eyebrow">SEU ESPAÇO</p><h1>Minha conta</h1><p>Personalize sua experiência no B2B Sync.</p></div>
+          <section class="panel settings"><h2>Aparência</h2><p>Escolha um tema ou acompanhe a configuração do seu dispositivo.</p><label for="account-theme">Tema da aplicação</label><select id="account-theme" [value]="theme" (change)="setTheme($any($event.target).value)"><option value="system">Automático (sistema)</option><option value="light">Claro</option><option value="dark">Escuro</option></select></section>
+          <section class="panel settings"><h2>Acesso à conta</h2>
+            @if (page.account; as account) {
+              <p>Usuário: <strong>{{account.username}}</strong> · Perfil: {{account.role === 'ADMIN' ? 'Administrador' : account.role === 'VIEWER' ? 'Somente leitura' : 'Usuário'}}</p>
+              @if (account.passwordChangeAllowed) {
+                <h3>Alterar minha senha</h3><p>Você pode alterar sua senha. Informe a senha atual e confirme a nova. Após salvar, entre novamente.</p>
+                <form method="post" action="/account/password" class="account-form"><input type="hidden" name="csrf" [value]="page.csrf">
+                  <label for="current-password">Senha atual</label><input id="current-password" name="currentPassword" type="password" required autocomplete="current-password" maxlength="200">
+                  <label for="new-password">Nova senha</label><input id="new-password" name="newPassword" type="password" required autocomplete="new-password" minlength="8" maxlength="72" aria-describedby="password-help">
+                  <p id="password-help">Use de 8 a 72 bytes. Caracteres acentuados podem ocupar mais de um byte.</p>
+                  <label for="confirm-password">Confirme a nova senha</label><input id="confirm-password" name="confirmPassword" type="password" required autocomplete="new-password" minlength="8" maxlength="72">
+                  <button>Salvar nova senha</button>
+                </form>
+              } @else { <p>A troca de senha está desabilitada para as contas predefinidas admin e demo. Usuários criados pelo administrador podem alterar suas próprias senhas.</p> }
+            } @else { <p>Não foi possível carregar os dados da conta. Recarregue a página para tentar novamente.</p> }
+          </section>
+
+        } @else if (view === 'users' && page.account?.role === 'ADMIN') {
+          <div class="page-heading"><p class="eyebrow">ADMINISTRAÇÃO</p><h1>Usuários</h1><p>Gerencie o acesso à aplicação e crie novas contas.</p></div>
+          <dialog #creationDialog class="creation-dialog" aria-labelledby="creation-title" aria-describedby="creation-description" (cancel)="creationPending() ? $event.preventDefault() : null">
+            <h2 id="creation-title">Adicionar usuário</h2><p id="creation-description">Crie uma conta com acesso às próprias integrações. O usuário poderá alterar a senha inicial em Minha conta.</p>
+            <form #creationForm method="post" action="/account/users" class="account-form" (submit)="createUser($event, creationForm)" [attr.aria-busy]="creationPending()">
+              <input type="hidden" name="csrf" [value]="page.csrf">
+              <fieldset [disabled]="creationPending() || creationResult() === 'created'">
+                <label for="new-username">Nome de usuário</label><input id="new-username" name="username" required minlength="3" maxlength="100" pattern="[a-zA-Z0-9._-]{3,100}" autocomplete="off" aria-describedby="username-help" autofocus><p id="username-help">Use letras sem acento, números, ponto, hífen ou sublinhado.</p>
+                <label for="initial-password">Senha inicial</label><input id="initial-password" name="password" type="password" required minlength="8" maxlength="72" autocomplete="new-password"><p>De 8 a 72 bytes. O usuário poderá trocar esta senha em Minha conta.</p>
+              </fieldset>
+              <div class="dialog-actions"><button type="button" class="secondary" [disabled]="creationPending()" (click)="creationDialog.close()">{{creationResult() === 'created' ? 'Fechar' : 'Cancelar'}}</button>
+                @if (creationResult() === 'created') { <button type="button" (click)="creationResult.set(undefined); creationForm.reset()">Criar outro</button> }
+                @else { <button [disabled]="creationPending()">{{creationPending() ? 'Criando…' : 'Criar usuário'}}</button> }
+              </div>
+              <div class="creation-feedback" role="status" aria-live="polite" [class.success]="creationResult() === 'created'" [class.failure]="creationResult() && creationResult() !== 'created'">
+                @if (creationPending()) { <span>Enviando cadastro…</span> }
+                @else if (creationResult(); as result) { <span class="feedback-icon" aria-hidden="true">{{result === 'created' ? '✓' : '✕'}}</span><span><strong>{{result === 'created' ? 'Usuário criado' : result === 'unavailable' ? 'Criação não confirmada' : 'Usuário não criado'}}</strong><br>{{accountMessages[result]}}</span> }
+              </div>
+            </form>
+          </dialog>
+          <section class="panel user-list"><div class="section-heading"><div><h2>Contas da aplicação</h2><p>Administradores podem criar usuários e conceder acesso administrativo.</p></div><div class="user-actions"><a class="button secondary" href="/?view=users">Atualizar lista</a><button type="button" id="add-user" (click)="openCreation(creationDialog, creationForm)">Adicionar usuário</button></div></div>
+            @if (page.usersUnavailable || !users()) { <div class="empty" role="alert"><h3>Não foi possível carregar os usuários.</h3><p>Atualize a lista para tentar novamente.</p></div> }
+            @else {
+              <div class="scroll" tabindex="0" role="region" aria-label="Lista de usuários"><table><thead><tr><th scope="col">Usuário</th><th scope="col">Perfil</th><th scope="col">Troca de senha</th><th scope="col">Ações</th></tr></thead><tbody>
+                @for (user of users(); track user.username) {
+                  <tr><td><strong>{{user.username}}</strong></td><td>{{user.role === 'ADMIN' ? 'Administrador' : user.role === 'VIEWER' ? 'Somente leitura' : 'Usuário'}}</td><td>{{user.passwordChangeAllowed ? 'Permitida' : 'Conta predefinida: bloqueada'}}</td><td>
+                    @if (user.role === 'USER' && user.passwordChangeAllowed) { <button type="button" class="secondary" [attr.aria-label]="'Promover ' + user.username + ' a administrador'" (click)="promotionCandidate = user.username; promotionDialog.showModal()">Promover a administrador</button> }
+                    @else { <span class="muted">{{user.role === 'ADMIN' ? 'Já é administrador' : 'Conta predefinida'}}</span> }
+                  </td></tr>
+                } @empty { <tr><td colspan="4">Nenhum usuário encontrado.</td></tr> }
+              </tbody></table></div>
+            }
+          </section>
+          <dialog #promotionDialog aria-labelledby="promotion-title" aria-describedby="promotion-description"><h2 id="promotion-title">Promover a administrador?</h2><p id="promotion-description"><strong>{{promotionCandidate}}</strong> poderá criar usuários e promover outras contas a administrador.</p><p>A permissão de alterar a própria senha será mantida.</p>
+            <form method="post" action="/account/promote"><input type="hidden" name="csrf" [value]="page.csrf"><input type="hidden" name="username" [value]="promotionCandidate"><div class="dialog-actions"><button type="button" class="secondary" (click)="promotionDialog.close()" autofocus>Cancelar</button><button>Confirmar promoção</button></div></form>
+          </dialog>
+        } @else {
+          <div class="page-heading"><p class="eyebrow">ACOMPANHAMENTO FINANCEIRO</p><h1>Operações de venda</h1><p>Visão gerencial compartilhada das vendas e da conciliação dos repasses.</p></div>
+          @if (page.state === 'error') {
+            <div class="alert" role="alert"><h2>Não foi possível consultar as vendas.</h2><p>Tente novamente para carregar suas operações.</p><a class="button" href="/">Tentar novamente</a></div>
+          } @else {
+            <div class="metrics" aria-label="Resumo de todas as operações carregadas">
+              <section class="panel metric"><span>Operações</span><strong>{{page.operations.length}}</strong><small>Total de vendas registradas</small></section>
+              <section class="panel metric"><span>Repasse previsto</span><strong>{{money.format(expectedTotal)}}</strong><small>Todas as operações carregadas</small></section>
+              <section class="panel metric"><span>Repasse recebido</span><strong>{{money.format(receivedTotal)}}</strong><small>Valores já informados</small></section>
+              <section class="panel metric"><span>Divergências</span><strong>{{divergentCount}}</strong><small>Operações que precisam de atenção</small></section>
+            </div>
+            <section class="panel operations">
+              <div class="section-heading"><div><h2>Conciliação de repasses</h2><p>Detalhes e situação de cada venda.</p></div><span class="count">{{page.operations.length}} operações</span></div>
+              @if (page.operations.length) {
+                <div class="filter-toolbar" aria-label="Ferramentas de consulta">
+                  <button id="search-toggle" type="button" class="secondary" [class.selected]="searchOpen || search.trim()" [attr.aria-expanded]="searchOpen" aria-controls="search-panel" (click)="searchOpen = !searchOpen">Buscar @if (search.trim()) { <span class="filter-indicator">ativa</span> } <span aria-hidden="true">{{searchOpen ? '−' : '+'}}</span></button>
+                  <button id="filters-toggle" type="button" class="secondary" [class.selected]="filtersOpen || activeFilterCount" [attr.aria-expanded]="filtersOpen" aria-controls="filters-panel" (click)="filtersOpen = !filtersOpen">Filtros @if (activeFilterCount) { <span class="filter-indicator">{{activeFilterCount}} ativos</span> } <span aria-hidden="true">{{filtersOpen ? '−' : '+'}}</span></button>
+                  @if (search.trim() || activeFilterCount) { <button type="button" class="secondary" (click)="clearFilters()">Limpar filtros</button> }
+                </div>
+                <div id="search-panel" class="filters expandable-panel" [hidden]="!searchOpen" role="region" aria-labelledby="search-toggle"><div><label for="search">Buscar operação</label><input id="search" type="search" placeholder="Referência, plataforma ou conexão" [value]="search" (input)="search = $any($event.target).value"></div></div>
+                <div id="filters-panel" class="filters expandable-panel" [hidden]="!filtersOpen" role="region" aria-labelledby="filters-toggle">
+                  <div><label for="status">Situação</label><select id="status" [value]="status" (change)="status = $any($event.target).value"><option value="">Todas as situações</option><option value="PENDING">Pendente</option><option value="MATCHED">Conciliada</option><option value="DIVERGENT">Divergente</option></select></div>
+                  <div><label for="platform">Plataforma</label><select id="platform" [value]="platform" (change)="platform = $any($event.target).value"><option value="">Todas as plataformas</option>@for (item of platforms; track item) { <option [value]="item">{{item}}</option> }</select></div>
+                  <div><label for="connection">Conexão</label><select id="connection" [value]="connection" (change)="connection = $any($event.target).value"><option value="">Todas as conexões</option>@for (item of connections; track item) { <option [value]="item">{{item}}</option> }</select></div>
+                </div>
+                <p class="result-count" role="status">{{filteredOperations.length}} de {{page.operations.length}} operações</p>
+                @if (filteredOperations.length) {
+                  <div class="scroll" tabindex="0" role="region" aria-label="Tabela de conciliação de repasses"><table><caption class="sr-only">Conciliação de repasses</caption><thead><tr><th scope="col">Plataforma / conexão</th><th scope="col">Venda</th><th scope="col" class="numeric">Valor da venda</th><th scope="col" class="numeric">Previsto</th><th scope="col" class="numeric">Recebido</th><th scope="col">Situação</th><th scope="col" class="numeric">Diferença</th></tr></thead><tbody>
+                  @for (op of filteredOperations; track op.connectionId + '/' + op.saleReference) {
+                    <tr><td><strong>{{op.platform}}</strong><small>{{op.connectionId}}</small></td><td>{{op.saleReference}}</td><td class="numeric">{{money.format(op.saleAmount)}}</td><td class="numeric">{{money.format(op.expectedAmount)}}</td><td class="numeric">{{op.receivedAmount === null ? '—' : money.format(op.receivedAmount)}}</td><td><span class="badge" [class]="'badge ' + op.status.toLowerCase()">{{labels[op.status]}}</span></td><td class="numeric">{{op.receivedAmount === null ? '—' : money.format(op.receivedAmount - op.expectedAmount)}}</td></tr>
+                  }
+                  </tbody></table></div>
+                } @else { <div class="empty"><h3>Nenhuma operação encontrada</h3><p>Experimente outra busca ou combinação de filtros.</p><button type="button" class="secondary" (click)="clearFilters()">Limpar filtros</button></div> }
+              } @else { <div class="empty"><span class="empty-symbol" aria-hidden="true">↔</span><h3>Ainda não há vendas.</h3><p>As operações aparecerão aqui quando as integrações enviarem vendas.</p></div> }
+            </section>
+          }
+        }
+      </main>
+      <footer>B2B Sync · Gestão e conciliação de vendas</footer>
+    </div>
+  </div>
+} @else {
+  <main class="login-page">
+    <div class="login-container">
+      <a class="brand login-brand" href="/"><span class="brand-mark">B</span> B2B Sync</a>
+      <section class="panel login-card" aria-labelledby="login-title">
+        <p class="eyebrow">BEM-VINDO DE VOLTA</p><h1 id="login-title">Acesse sua conta</h1><p>Acompanhe as vendas do negócio em um só lugar.</p>
+        @if (page.passwordChanged) { <p role="status">Senha alterada. Entre com sua nova senha.</p> }
+        @if (page.state === 'expired') { <p class="alert" role="alert">Credenciais inválidas ou sessão expirada. Confira seus dados e entre novamente.</p> }
+        @if (page.loginUnavailable) { <p class="alert" role="alert">Login indisponível. Tente novamente em alguns instantes.</p> }
+        <form method="post" action="/login" (submit)="submitting = true" [attr.aria-busy]="submitting">
+          <input type="hidden" name="csrf" [value]="page.csrf">
+          <label for="username">Usuário</label><input id="username" name="username" required autocomplete="username" maxlength="100" placeholder="Seu usuário">
+          <label for="password">Senha</label><div class="password-field"><input id="password" name="password" [type]="showPassword ? 'text' : 'password'" required autocomplete="current-password" maxlength="200" placeholder="Sua senha"><button class="password-toggle" type="button" [attr.aria-pressed]="showPassword" (click)="showPassword = !showPassword">{{showPassword ? 'Ocultar' : 'Mostrar'}}</button></div>
+          <button class="login-submit" [disabled]="submitting">{{submitting ? 'Entrando…' : 'Entrar'}}</button><span class="sr-only" role="status">{{submitting ? 'Autenticando. Aguarde.' : ''}}</span>
+        </form>
+        <p class="access-help">Precisa de acesso?<br>Entre em contato com o administrador.</p>
+      </section>
+      <p class="login-footer">Gestão e conciliação de vendas, com clareza.</p>
+    </div>
+  </main>
+}

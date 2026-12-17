@@ -13,8 +13,10 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @Component
 public class JwtFilter extends OncePerRequestFilter {
   private final JwtParser parser;
+  private final com.b2bsync.backend.repo.AccountRepo accounts;
 
-  public JwtFilter(@Value("${auth.jwt.secret}") String secret) {
+  public JwtFilter(@Value("${auth.jwt.secret}") String secret, com.b2bsync.backend.repo.AccountRepo accounts) {
+    this.accounts = accounts;
     parser =
         Jwts.parser()
             .verifyWith(Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8)))
@@ -43,6 +45,12 @@ public class JwtFilter extends OncePerRequestFilter {
           || claims.getSubject() == null
           || claims.getSubject().isBlank()) {
         response.setStatus(401);
+        return;
+      }
+      var account = accounts.findByUserId(claims.getSubject());
+      if (account.isPresent() && "VIEWER".equals(account.get().role)
+          && !"GET".equals(request.getMethod()) && !"HEAD".equals(request.getMethod())) {
+        response.setStatus(403);
         return;
       }
       request.setAttribute("userId", claims.getSubject());

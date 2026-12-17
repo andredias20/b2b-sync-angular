@@ -15,9 +15,20 @@ services:
       interval: 3s
       timeout: 2s
       retries: 30
+  redis:
+    image: redis:7.4-alpine
+    command: [redis-server, --appendonly, "yes", --appendfsync, everysec]
+    volumes: [redis-data:/data]
+    networks: [internal]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 2s
+      retries: 30
   frontend:
     build: ../app/frontend
     environment:
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
       BACKEND_URL: ${BACKEND_URL:-http://backend:8080}
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?Defina PUBLIC_ORIGIN}
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
@@ -25,6 +36,7 @@ services:
       SESSION_ABSOLUTE_TIMEOUT_SECONDS: ${SESSION_ABSOLUTE_TIMEOUT_SECONDS:-28800}
     depends_on:
       backend: {condition: service_healthy}
+      redis: {condition: service_healthy}
     networks: [internal]
   gateway:
     image: nginx:alpine
@@ -52,6 +64,7 @@ services:
     networks: [internal]
 volumes:
   backend-data:
+  redis-data:
 networks:
   internal:
     internal: true
